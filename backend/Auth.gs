@@ -3,7 +3,7 @@ function equal_(a,b){if(typeof a!=='string'||typeof b!=='string')return false;le
 function login_(p){return lock_(()=>{const role=typeof p.code==='string'&&equal_(hashCode_(p.code,'admin'),props_().getProperty('CODE_admin'))?'admin':'controller';const cache=CacheService.getScriptCache();const key='login-limit:access';const state=JSON.parse(cache.get(key)||'{"count":0,"until":0}');if(state.until>Date.now())throw Error('Trop de tentatives. Réessaie dans 15 minutes.');
  if(typeof p.code!=='string'||p.code.length>256||!equal_(hashCode_(p.code,role),props_().getProperty('CODE_'+role))){state.count++;if(state.count>=12)state.until=Date.now()+900000;cache.put(key,JSON.stringify(state),900);throw Error('Code incorrect')}
  cache.remove(key);const token=id_()+id_();const s={id:digest_(token),name:'',role,expires:Date.now()+6*3600000,epoch:props_().getProperty('AUTH_EPOCH')||'1'};put_('Sessions',s);return {token,role,expires:s.expires,edition:active_()};})}
-function session_(token,identity=true){if(typeof token!=='string'||token.length>150)throw Error('SESSION_EXPIRED');const s=get_('Sessions',digest_(token));if(!s||!['admin','controller'].includes(s.role)||s.expires<Date.now()||s.epoch!==(props_().getProperty('AUTH_EPOCH')||'1'))throw Error('SESSION_EXPIRED');if(s.name&&s.identityVersion!==2)throw Error('SESSION_EXPIRED');if(identity&&!s.name)throw Error('Renseigne ton prénom et ton nom');if(identity&&s.actorId?.startsWith('runner:')&&!integrationPeople_(s.role).some(p=>'runner:'+p.id===s.actorId))throw Error('SESSION_EXPIRED');return s}
+function session_(token,identity=true){if(typeof token!=='string'||token.length>150)throw Error('SESSION_EXPIRED');const s=get_('Sessions',digest_(token));if(!s||!['admin','controller'].includes(s.role)||s.expires<Date.now()||s.epoch!==(props_().getProperty('AUTH_EPOCH')||'1'))throw Error('SESSION_EXPIRED');if(s.runnerGrant&&(s.role!=='admin'||s.actorId!=='admin:runner'||runnerAdminGrant_(s.runnerGrant).row[5]!==s.id))throw Error('SESSION_EXPIRED');if(s.name&&s.identityVersion!==2)throw Error('SESSION_EXPIRED');if(identity&&!s.name)throw Error('Renseigne ton prénom et ton nom');if(identity&&s.actorId?.startsWith('runner:')&&!integrationPeople_(s.role).some(p=>'runner:'+p.id===s.actorId))throw Error('SESSION_EXPIRED');return s}
 function identity_(s,p){let person;if(p.personId){person=integrationPeople_(s.role).find(x=>x.id===p.personId);if(!person)throw Error('Cette personne n’est plus autorisée');if(p.handoff){const linked=runnerHandoff_(p.handoff,s,true);if(linked!==person.id)throw Error('Identité Runner différente');}s.actorId=person.id.startsWith('manual:')?person.id:'runner:'+person.id;}else{if(s.role==='admin')throw Error('Choisis un référent autorisé');const first=String(p.first||'').trim(),last=String(p.last||'').trim();if(!first||!last||first.length>60||last.length>60)throw Error('Prénom et nom obligatoires');person={first,last};s.actorId='manual:'+digest_((first+' '+last).normalize('NFKC').toLocaleLowerCase('fr'));}if(!p.personId){const sheet=controllerNamesSheet_();const key=(person.first+' '+person.last).normalize('NFKC').toLocaleLowerCase('fr');const existing=integrationPeople_('controller').find(p=>p.name.normalize('NFKC').toLocaleLowerCase('fr')===key);if(existing){s.actorId=existing.id.startsWith('manual:')?existing.id:'runner:'+existing.id;person=existing;}else sheet.appendRow([s.actorId,person.first,person.last]);}s.name=person.first+' '+person.last;s.first=person.first;s.last=person.last;s.identityVersion=2;put_('Sessions',s);return {name:s.name,first:s.first,last:s.last,actorId:s.actorId,role:s.role,expires:s.expires,edition:active_()}}
 function runnerDb_(){return SpreadsheetApp.openById(props_().getProperty('RUNNER_DATABASE_ID')||'1lDjo1yA1WNsuih89lQSdTHYCkN193mwTRBdppnZmAvs')}
 function integrationPeople_(role){const sheet=runnerDb_().getSheetByName(role==='admin'?'BG_REFERENTS_VEHICULES':'BG_CONTROLEURS_VEHICULES');if(!sheet)throw Error('La liaison Runner doit être initialisée');const local=role==='controller'?db_().getSheetByName('CONTROLEURS_VEHICULES'):null;const seen=new Set();return sheet.getDataRange().getValues().slice(1).concat(local?local.getDataRange().getValues().slice(1):[]).filter(row=>row[0]&&row[1]&&row[2]).map(row=>({id:String(row[0]),first:String(row[1]),last:String(row[2]),name:row[1]+' '+row[2]})).filter(p=>{const key=p.name.normalize('NFKC').toLocaleLowerCase('fr');if(seen.has(key))return false;seen.add(key);return true;}).sort((a,b)=>a.name.localeCompare(b.name,'fr'))}
@@ -13,3 +13,29 @@ function identities_(s,p){const people=integrationPeople_(s.role);let selected=n
 function configureCodes(){const ui=SpreadsheetApp.getUi();const codes={};for(const role of ['controller','admin']){const r=ui.prompt(role==='admin'?'Second code administrateur':'Code commun contrôleur','Saisis au moins 12 caractères. Le code ne sera pas conservé en clair.',ui.ButtonSet.OK_CANCEL);if(r.getSelectedButton()!==ui.Button.OK)return;const code=r.getResponseText();if(code.length<12||code.length>256)throw Error('Entre 12 et 256 caractères');codes[role]=code;}if(codes.controller===codes.admin)throw Error('Les deux codes doivent être différents');lock_(()=>{props_().setProperties({CODE_controller:hashCode_(codes.controller,'controller'),CODE_admin:hashCode_(codes.admin,'admin'),AUTH_EPOCH:id_()})});ui.alert('Codes modifiés. Les anciennes sessions sont révoquées.')}
 
 function controllerNamesSheet_(){let sheet=db_().getSheetByName('CONTROLEURS_VEHICULES');if(!sheet){sheet=db_().insertSheet('CONTROLEURS_VEHICULES');sheet.appendRow(['Identifiant','Prénom','Nom']);}return sheet;}
+
+// Accès dédié à l'administration Runner. Le nom, le rôle et la durée ne viennent jamais du navigateur.
+function runnerAdminGrant_(id) {
+  const sh=runnerDb_().getSheetByName('BG_VEHICULES_ADMIN');
+  if(!sh)throw Error('SESSION_EXPIRED');
+  const matches=sh.getDataRange().getValues().map((row,i)=>({row,i})).filter(x=>x.i>0&&x.row[0]===id);
+  if(matches.length!==1)throw Error('SESSION_EXPIRED');
+  const {row,i}=matches[0];
+  if(row[6]||!row[1]||String(row[2])!==String(active_())||!(Number(row[4])>Date.now()))throw Error('SESSION_EXPIRED');
+  return {sh,row,i};
+}
+function enterFromRunner_(ticket) {
+  if(typeof ticket!=='string'||!/^[a-f0-9-]{72}$/i.test(ticket))throw Error('SESSION_EXPIRED');
+  return lock_(()=>{
+    const key=digest_(ticket),{sh,row,i}=runnerAdminGrant_(key),now=Date.now();
+    if(row[5]||!(Number(row[3])>now&&Number(row[3])<=now+120000))throw Error('SESSION_EXPIRED');
+    const token=id_()+id_(),s={id:digest_(token),role:'admin',name:'Administration Runner',
+      first:'Administration',last:'Runner',actorId:'admin:runner',identityVersion:2,runnerGrant:key,
+      epoch:props_().getProperty('AUTH_EPOCH')||'1',expires:Math.min(Number(row[4]),now+6*3600000)};
+    sh.getRange(i+1,6).setValue(s.id);
+    SpreadsheetApp.flush();
+    put_('Sessions',s);
+    audit_(s,'runnerAdmin',null,null);
+    return {token,role:s.role,actorId:s.actorId,name:s.name,first:s.first,last:s.last,expires:s.expires,edition:active_()};
+  });
+}

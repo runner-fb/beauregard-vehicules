@@ -1,15 +1,16 @@
 /* Separate memory-only trials from the production database and its offline queue. */
-const Service=(()=>{let state=null,checking=null,verifiedAt=0;function current(){return state}function sandbox(){return state?.production===false}function adopt(next){if(!next||typeof next.production!=='boolean'||!next.epoch)throw Error('Mode serveur invalide');const changed=state&&state.epoch!==next.epoch;state=next;try{localStorage.setItem('bg-service-mode',JSON.stringify(next));}catch{}Storage.configure(next.production,next.epoch);if(changed){Sandbox.reset();window.dispatchEvent(new Event('bg-mode-changed'));}return state;}
+const Service=(()=>{let state=null,checking=null,verifiedAt=0;function current(){return state}function sandbox(){return state?.production===false}function adopt(next){if(!next||typeof next.production!=='boolean'||!next.epoch)throw Error('Mode serveur invalide');const changed=state&&state.epoch!==next.epoch;state=next;if(typeof RunnerLink==='undefined'||!RunnerLink.embedded)try{localStorage.setItem('bg-service-mode',JSON.stringify(next));}catch{}Storage.configure(next.production,next.epoch);if(changed){Sandbox.reset();window.dispatchEvent(new Event('bg-mode-changed'));}return state;}
  async function verify(){if(checking)return checking;checking=refresh().finally(()=>checking=null);return checking;}
  async function refresh(){const next=await Transport.rawCall('serviceConfig');verifiedAt=Date.now();const old=state;adopt(next);if(old&&old.epoch!==next.epoch)throw Error('MODE_CHANGE : le mode a changé. Les essais ont été abandonnés.');return state;}
  async function change(production){const next=await Transport.rawCall('setServiceMode',{production,confirm:true,modeEpoch:state.epoch});return adopt(next);}
  function restore(){try{const cached=JSON.parse(localStorage.getItem('bg-service-mode'));if(cached)adopt(cached);}catch{}}
  return {current,sandbox,verify,change,adopt,restore,fresh:()=>Date.now()-verifiedAt<30000};})();
 const Sandbox=(()=>{let records=new Map(),photos=new Map(),signers=[];const clone=Model.clone;const now=()=>new Date().toISOString();const duplicate='Ce véhicule possède déjà un contrôle. Demande à un référent de le débloquer pour commencer une nouvelle fiche.';
- function reset(){records=new Map();photos=new Map();signers=[];}
+ let dirty=false;function reset(){dirty=false;records=new Map();photos=new Map();signers=[];}
  function get(id){const r=records.get(id);if(!r||r.deleted)throw Error('DOSSIER_SUPPRIME');return r;}
  function available(p){const plate=Model.plate(p.plate);if([...records.values()].some(r=>!r.deleted&&!r.archived&&r.data.vehicle.plate===plate&&!(p.kind==='return'&&r.id===p.initialId&&r.state==='final')))throw Error(duplicate);return {available:true,plate};}
  async function call(action,p){if(!Service.sandbox())throw Error('MODE_CHANGE');let r;
+ if(['create','save','sign','archiveControl','takeover','deleteControl','deleteDraft','finalize','addSigner','photo','reopenSignatures'].includes(action))dirty=true;
  if(action==='availability')return available(p);
  if(action==='returnCandidates')return [...records.values()].filter(r=>!r.deleted&&!r.archived&&r.kind==='pickup'&&r.state==='final'&&![...records.values()].some(x=>!x.deleted&&!x.archived&&x.kind==='return'&&x.data.vehicle.plate===r.data.vehicle.plate)).map(r=>({id:r.id,vehicle:clone(r.data.vehicle)}));
  if(action==='returnInitial'||action==='returnPreview'){const candidates=await call('returnCandidates',{});if(!candidates.some(x=>x.id===p.id))throw Error('Ce véhicule n’est plus disponible pour une restitution.');r=get(p.id);return action==='returnInitial'?clone(r):{id:r.id,vehicle:clone(r.data.vehicle),photo:photos.get(r.data.generalPhoto)?.data||null};}
@@ -33,4 +34,13 @@ const Sandbox=(()=>{let records=new Map(),photos=new Map(),signers=[];const clon
  else{if(p.lease!==r.lease||r.owner!==Auth.actor())throw Error('AUTORISATION_REMPLACEE');if(p.revision!==r.revision)throw Error('Le dossier a changé');if(r.state==='final')throw Error('Contrôle clôturé');if(action==='save'){if(!Model.same(r.data,p.data)){r.signatures={};r.state='draft';}r.data=clone(p.data);r.lastActivityAt=now();}else if(action==='reopenSignatures'){if(p.confirm!==true)throw Error('Confirmation requise');r.signatures={};r.state='draft';r.data.reviewed=false;}else if(action==='sign'){const errors=Model.validate(r.data,r.kind);if(errors.length)throw Error(errors[0].message);if(!p.image)throw Error('Signature requise');r.signatures[p.party]={...p,at:now(),by:Auth.current().name};r.state='locked';}else if(action==='finalize'){if(!r.signatures.loueur?.image||!r.signatures.locataire?.image)throw Error('Les deux signatures sont requises');r.state='final';}else throw Error('Action indisponible dans cet essai');}
  r.revision++;r.updatedAt=now();return clone(r);
  }
- return {call,reset};})();
+ function seed(){
+  if(!RunnerLink.trial||!Service.sandbox())throw Error('Essai indisponible');
+  reset();
+  for(const [id,plate,brand,model,color,state] of [['test-1','AA123BB','Renault','Trafic','Blanc','final'],['test-2','BC456DE','Peugeot','208','Bleu','draft']]){
+   const data=Model.newData('pickup',{plate,brand,model,color,type:id==='test-1'?'9 places':'Voiture'});
+   if(state==='final'){data.mileage=35210;data.fuel='1/2';data.reviewed=true;Object.keys(data.views).forEach(k=>data.views[k]=true);}
+   records.set(id,{id,kind:'pickup',edition:Auth.current().edition,sandbox:true,owner:Auth.actor(),lease:crypto.randomUUID(),revision:1,state,data,initialId:null,signatures:{},createdAt:now(),updatedAt:now(),lastActivityAt:now(),updatedBy:'Camille Test',plateStrict:true});
+  }
+ }
+ return {call,reset,seed,modified:()=>dirty};})();
