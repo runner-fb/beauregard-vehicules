@@ -692,3 +692,30 @@ button[data-tone="return"]{background:#edb8cd;color:#52243a;border-color:#d793af
  .actions:has(>:nth-child(3)):not(.zoom-actions):not(.dossier-icons)>button,.actions:has(>:nth-child(3)):not(.zoom-actions):not(.dossier-icons)>.button{width:100%;min-width:0}
  .actions>[data-tone="next"]:last-child:nth-child(odd){grid-column:2}
 }
+
+/* Réception · Priorité aux opérations réalisables devant le véhicule */
+body.runner-embedded>header,body.runner-embedded>footer{display:none}
+body.runner-embedded #connection,body.runner-embedded #service-mode{font-size:.8rem;line-height:1.28;padding:6px;min-height:0;position:static}
+body.runner-embedded #app{padding:12px 14px 32px;width:100%;max-width:760px;margin:auto}
+.reception-hub{min-width:0;max-width:760px;margin:auto}
+.reception-hub h1{margin:4px 0 14px;font-size:clamp(1.38rem,5vw,1.9rem);line-height:1.2}
+.reception-pair,.reception-search,.reception-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.reception-nav{grid-template-columns:1.25fr 1fr 1fr;margin:8px 0 14px;gap:6px}
+.reception-hub button,.reception-pair button,.reception-settings summary,.reception-record summary{min-height:44px;min-width:0;padding:9px 5px;line-height:1.22;font-size:clamp(.875rem,3.8vw,1rem);white-space:normal;overflow-wrap:anywhere;letter-spacing:normal}
+.reception-hub .reception-nav button{padding:5px 2px;font-size:.81rem}
+.reception-search{grid-template-columns:1.45fr 1fr}
+.reception-search label{margin:0;min-width:0;font-size:.85rem}
+.reception-search select,.reception-search input{font-size:16px;min-width:0;padding:8px;width:100%;min-height:46px}
+#dossier-count{margin:12px 0 8px;font-size:.87rem;font-weight:650}
+.reception-record.card{margin:0 0 12px;padding:14px;min-width:0;overflow-wrap:anywhere}
+.reception-record h2{margin:0;line-height:1.2;font-size:1.16rem}
+.reception-record .between{flex-wrap:wrap;gap:8px}
+.reception-record p{margin:7px 0 2px;font-size:.98rem}
+.reception-record small{font-size:.81rem;margin-bottom:12px}
+.rec-status{border-radius:8px;background:#d9f9ee;color:#165643;padding:5px 8px;font-size:.82rem}
+.rec-status.blocked{background:#ffead3;color:#823400}
+.reception-record summary,.reception-settings summary{font-weight:600;cursor:pointer;padding:12px 0;color:#315d53;font-size:.87rem}
+.reception-record details{margin:4px 0 -8px}
+.reception-record button:only-child{grid-column:1/-1}
+.reception-settings{margin:14px 0}
+#app :is(button,input,select,summary):focus-visible{outline:3px solid #006e56;outline-offset:2px}
