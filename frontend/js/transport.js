@@ -1,3 +1,28 @@
+const RunnerLink=(()=>{
+ const q=new URLSearchParams(location.search);
+ const embedded=q.get('runnerAdmin')==='1'&&q.get('embedded')==='1'&&window.parent!==window;
+ const trial=embedded&&q.get('trial')==='1';
+ let changed=false;
+ function post(type,props={}){if(embedded)window.parent.postMessage({...props,type,channel:'beauregard-54'},location.origin)}
+ async function request(action,payload){
+  if(trial){
+   if(action==='serviceConfig')return {production:false,epoch:'runner-demo-54'};
+   if(action==='logout')return true;
+   throw Error('Cette action est désactivée pendant les essais.');
+  }
+  if(!navigator.onLine)throw Error('Connexion interrompue. Réessaie quand tu auras du réseau.');
+  const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),['serviceConfig','enterFromRunner'].includes(action)?25000:(window.VEHICLES_CONFIG.requestTimeout||330000));
+  try{
+   const response=await fetch(window.VEHICLES_CONFIG.apiUrl,{method:'POST',keepalive:action==='logout',credentials:'omit',cache:'no-store',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({...payload,action,token:Auth.token()}),signal:ctl.signal});
+   if(!response.ok)throw Error('Serveur indisponible. Réessaie dans un instant.');
+   const result=await response.json();
+   if(!result.ok)throw Error(result.error||'Réponse du serveur invalide');
+   if(['finalize','archiveControl','deleteControl','amendment'].includes(action))changed=true;
+   return result.data;
+  }finally{clearTimeout(timeout)}
+ }
+ return {embedded,trial,post,request,changed:()=>changed};
+})();
 
 /* Beauregard Véhicules — GET/JSON pour les petites requêtes, pont HTML pour les charges importantes. */
 const Transport=(()=>{
@@ -59,6 +84,7 @@ const Transport=(()=>{
     });
   }
   async function rawCall(action,payload={}){
+    if(RunnerLink.embedded)return RunnerLink.request(action,payload);
     if(!navigator.onLine)throw Error('Hors ligne : les données restent sur ton appareil');
     const encoded=encodeURIComponent(JSON.stringify(payload));
     // Les codes et signatures ne doivent pas apparaître dans une URL.
@@ -70,15 +96,21 @@ const Transport=(()=>{
 })();
 const Auth=(()=>{
   let session=null;
-  try{session=JSON.parse(sessionStorage.getItem('bg-session')||localStorage.getItem('bg-session')||'null')}catch{}
+  if(!RunnerLink.embedded)try{session=JSON.parse(sessionStorage.getItem('bg-session')||localStorage.getItem('bg-session')||'null')}catch{}
   function token(){return current()?.token||''}
   function current(){if(session&&(!['admin','controller'].includes(session.role)||!Number.isFinite(session.expires)||session.expires<=Date.now()))invalidate();return session}
-  function save(s){session=s;sessionStorage.setItem('bg-session',JSON.stringify(s));try{localStorage.setItem('bg-session',JSON.stringify(s));}catch{}}
+  function save(s){session=s;if(RunnerLink.embedded)return;sessionStorage.setItem('bg-session',JSON.stringify(s));try{localStorage.setItem('bg-session',JSON.stringify(s));}catch{}}
   async function login(code,admin){const s=await Transport.call('login',{code,admin});save(s);return s}
   async function identity(first,last,personId=null,handoff=null){const s=await Transport.call('identity',{first,last,personId,handoff});save({...session,...s});return s}
-  function invalidate(){session=null;sessionStorage.removeItem('bg-session');localStorage.removeItem('bg-session');window.dispatchEvent(new Event('bg-session-ended'))}
+  function invalidate(){session=null;if(!RunnerLink.embedded){sessionStorage.removeItem('bg-session');localStorage.removeItem('bg-session');}window.dispatchEvent(new Event('bg-session-ended'))}
   async function logout(){try{await Transport.call('logout')}finally{invalidate()}}
   function actor(){const s=current();return s?String(s.actorId||s.name||'').trim().normalize('NFKC').toLocaleLowerCase('fr')+'|'+s.role:'';}
   function allows(d){const s=current();return !!(s?.name&&d&&(s.role==='admin'||d.edition===s.edition&&(d.server?.owner||d.owner)===actor()));}
-  return {token,current,login,identity,logout,invalidate,allows,actor};
+  async function enterRunner(ticket){
+    if(!RunnerLink.embedded)throw Error('Ouvre Réception depuis Runner.');
+    const access=RunnerLink.trial?{name:'Camille Test',first:'Camille',last:'Test',actorId:'essai-runner',role:'admin',expires:Date.now()+21600000,edition:VEHICLES_CONFIG.edition,token:''}:await Transport.rawCall('enterFromRunner',{ticket});
+    if(access?.role!=='admin'||!access.name||!(access.expires>Date.now())||!RunnerLink.trial&&!access.token)throw Error('SESSION_EXPIRED');
+    save(access);
+  }
+  return {enterRunner,token,current,login,identity,logout,invalidate,allows,actor};
 })();
