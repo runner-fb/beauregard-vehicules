@@ -1,4 +1,14 @@
 /** Beauregard Véhicules — GET/JSON et pont HTML pour les photos et signatures. */
+// Les sessions transmises depuis Runner utilisent le corps du POST, y compris pour les photos.
+function doPost(e){
+  try{
+    if(String(e.postData?.type||'').split(';')[0]!=='text/plain'||e.postData.contents.length>4200000)throw Error('Requête invalide');
+    const p=JSON.parse(e.postData.contents);
+    if(p.action==='enterFromRunner')return jsonResponse_({ok:true,data:enterFromRunner_(p.ticket)});
+    if(!p.token||p.action==='login')throw Error('SESSION_EXPIRED');
+    return jsonResponse_(rpc(p));
+  }catch(err){return jsonResponse_({ok:false,error:String(err.message||err)});}
+}
 function doGet(e) {
   const params = (e && e.parameter) || {};
   if (params.api === 'health') return jsonResponse_({ok:true,build:'1.0.1',transport:'get-json-and-bridge'});
@@ -26,7 +36,7 @@ function doGet(e) {
   return t.evaluate().setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 function jsonResponse_(value) {return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);}
-function rpc(p){try{if(!p||typeof p!=='object'||JSON.stringify(p).length>4200000)throw Error('Requête invalide');if(p.action==='login')return {ok:true,data:login_(p)};const s=session_(p.token,!['identity','identities','serviceConfig'].includes(p.action));let data;
+function rpc(p){try{if(!p||typeof p!=='object'||JSON.stringify(p).length>4200000)throw Error('Requête invalide');if(p.action==='login')return {ok:true,data:login_(p)};const s=session_(p.token,!['identity','identities','serviceConfig'].includes(p.action));if(s.runnerGrant&&['identity','identities'].includes(p.action))throw Error('Identité déjà confirmée dans Runner.');let data;
  if(p.action==='serviceConfig')data=serviceConfig_();
  else if(p.action==='identities')data=identities_(s,p);
  else if(p.action==='signers')data=signers_();
