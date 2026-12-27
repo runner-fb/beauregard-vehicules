@@ -3,9 +3,18 @@ const fs=require('node:fs');
 test.use({serviceWorkers:'block'});
 // Real UI, IndexedDB, canvas, file decoding and worker; only the external RPC is isolated.
 const auth=fs.readFileSync('frontend/js/transport.js','utf8').split('const Auth=')[1];
-const transport=`const Transport=(()=>{const clone=structuredClone;function load(){return JSON.parse(localStorage.getItem('test-records')||'{}')}function save(rows){localStorage.setItem('test-records',JSON.stringify(rows))}async function rpc(action,p={}){window.__calls.push({action,id:p.id,record:p.record});if(!navigator.onLine||window.__offline)throw Error('Hors ligne');if(action==='create'&&window.__holdCreate)await new Promise(resolve=>window.__releaseCreate=resolve);if(action==='photo'&&window.__blockPhotos)throw Error('Transfert photo interrompu');let rows=load(),r=rows[p.id],result;const owner=()=>Auth.actor();if(action==='serviceConfig')return {production:true,epoch:'test-epoch'};if(action==='login'){if(!['controller-test','admin-test'].includes(p.code))throw Error('Code incorrect');return {token:'isolated-test',role:p.code==='admin-test'?'admin':'controller',edition:'2027',expires:Date.now()+3600000}}if(action==='identities')return {people:[{id:'camille',name:'Camille Test'}]};if(action==='identity')return {actorId:'camille',first:'Camille',last:'Test',name:'Camille Test'};if(action==='logout')return true;if(action==='signers')return [{id:'alex',first:'Alex',last:'Loueur',name:'Alex Loueur'}];if(action==='addSigner')return {id:p.first+p.last,first:p.first,last:p.last,name:p.first+' '+p.last};if(action==='availability'){if(Object.values(rows).some(x=>!x.deleted&&x.data.vehicle.plate===p.plate))throw Error('Ce véhicule possède déjà un contrôle');return {available:true}}if(action==='returnCandidates')return Object.values(rows).filter(x=>x.kind==='pickup'&&x.state==='final'&&!Object.values(rows).some(y=>!y.deleted&&y.initialId===x.id)).map(x=>({id:x.id,vehicle:x.data.vehicle}));if(action==='returnInitial'){if(!r||r.state!=='final')throw Error('État initial indisponible');return clone(r)}if(action==='reconcile')return p.ids.map(id=>({id,revision:rows[id]?.revision||null,deleted:!!rows[id]?.deleted,archived:false,revoked:false}));if(action==='videoFiles'||action==='videoList'||action==='history'||action==='amendments')return [];if(action==='adminList')return Object.values(rows).filter(x=>!x.deleted).map(x=>({...clone(x),businessStatus:x.state==='final'?'Réceptionné':'En cours'}));if(action==='create'){if(!r){if(Object.values(rows).some(x=>!x.deleted&&x.kind===p.kind&&x.data.vehicle.plate===p.data.vehicle.plate))throw Error('Ce véhicule possède déjà un contrôle');r={id:p.id,kind:p.kind,data:clone(p.data),initialId:p.initialId||null,edition:'2027',owner:owner(),modeEpoch:'test-epoch',lease:'lease-'+p.id,state:'draft',revision:1,signatures:{},plateStrict:true,updatedAt:new Date().toISOString()};rows[p.id]=r;}}else if(action==='photo'){const key='test-photo:'+p.id;localStorage.setItem(key,p.data);return {fileId:p.id}}else if(action==='deletePhoto')return true;else if(action==='file'){if(p.photo)return {mime:'image/jpeg',base64:(localStorage.getItem('test-photo:'+p.photo)||'data:image/jpeg;base64,').split(',')[1]};return {mime:'application/pdf',base64:btoa('%PDF-1.4 isolated test'),name:'Test.pdf'}}else if(action==='read'){}else if(action==='activity')return true;else if(action==='deleteDraft'){if(r)r.deleted=true;save(rows);return {deleted:true}}else if(action==='save'){if(r.state!=='draft')throw Error('Contrôle verrouillé');if(p.revision!==r.revision)return {conflict:true,record:clone(r)};r.data=clone(p.data);r.revision++;}else if(action==='reopenSignatures'){r.signatures={};r.state='draft';r.revision++;}else if(action==='sign'){if(!r.signatures[p.party]){for(const id of Model.photos(r.data))if(!localStorage.getItem('test-photo:'+id)&&!id.startsWith('initial-'))throw Error('Photo non synchronisée');r.signatures[p.party]={...p,name:p.first+' '+p.last,at:new Date().toISOString()};r.state='locked';r.revision++;}}else if(action==='finalize'){if(!r.signatures.loueur||!r.signatures.locataire)throw Error('Signatures requises');r.state='final';r.revision++;}else if(action==='pdf'){if(r.state!=='final')throw Error('Clôture nécessaire');r.pdf=r.pdf||{id:'pdf-'+r.id,sha256:'confirmed',name:'Test.pdf'};result=r.pdf;}else throw Error('RPC inattendu : '+action);save(rows);if(window.__loseReply===action){window.__loseReply=null;throw Error('Réponse perdue')}return clone(result||r)}return {call:rpc,rawCall:rpc}})();const Auth=`+auth;
+const transport=`const RunnerLink={embedded:false,trial:false};
+const Transport=(()=>{const clone=structuredClone;function load(){return JSON.parse(localStorage.getItem('test-records')||'{}')}function save(rows){localStorage.setItem('test-records',JSON.stringify(rows))}async function rpc(action,p={}){window.__calls.push({action,id:p.id,record:p.record});if(!navigator.onLine||window.__offline)throw Error('Hors ligne');if(action==='create'&&window.__holdCreate)await new Promise(resolve=>window.__releaseCreate=resolve);if(action==='photo'&&window.__blockPhotos)throw Error('Transfert photo interrompu');let rows=load(),r=rows[p.id],result;const owner=()=>Auth.actor();if(action==='serviceConfig')return {production:true,epoch:'test-epoch'};if(action==='login'){if(!['controller-test','admin-test'].includes(p.code))throw Error('Code incorrect');return {token:'isolated-test',role:p.code==='admin-test'?'admin':'controller',edition:'2027',expires:Date.now()+3600000}}if(action==='identities')return {people:[{id:'camille',name:'Camille Test'}]};if(action==='identity')return {actorId:'camille',first:'Camille',last:'Test',name:'Camille Test'};if(action==='logout')return true;if(action==='signers')return [{id:'alex',first:'Alex',last:'Loueur',name:'Alex Loueur'}];if(action==='addSigner')return {id:p.first+p.last,first:p.first,last:p.last,name:p.first+' '+p.last};if(action==='availability'){if(Object.values(rows).some(x=>!x.deleted&&x.data.vehicle.plate===p.plate))throw Error('Ce véhicule possède déjà un contrôle');return {available:true}}if(action==='returnCandidates')return Object.values(rows).filter(x=>x.kind==='pickup'&&x.state==='final'&&!Object.values(rows).some(y=>!y.deleted&&y.initialId===x.id)).map(x=>({id:x.id,vehicle:x.data.vehicle}));if(action==='returnInitial'){if(!r||r.state!=='final')throw Error('État initial indisponible');return clone(r)}if(action==='reconcile')return p.ids.map(id=>({id,revision:rows[id]?.revision||null,deleted:!!rows[id]?.deleted,archived:false,revoked:false}));if(action==='videoFiles'||action==='videoList'||action==='history'||action==='amendments')return [];if(action==='adminList')return Object.values(rows).filter(x=>!x.deleted).map(x=>({...clone(x),businessStatus:x.state==='final'?'Réceptionné':'En cours'}));if(action==='create'){if(!r){if(Object.values(rows).some(x=>!x.deleted&&x.kind===p.kind&&x.data.vehicle.plate===p.data.vehicle.plate))throw Error('Ce véhicule possède déjà un contrôle');r={id:p.id,kind:p.kind,data:clone(p.data),initialId:p.initialId||null,edition:'2027',owner:owner(),modeEpoch:'test-epoch',lease:'lease-'+p.id,state:'draft',revision:1,signatures:{},plateStrict:true,updatedAt:new Date().toISOString()};rows[p.id]=r;}}else if(action==='photo'){const key='test-photo:'+p.id;localStorage.setItem(key,p.data);return {fileId:p.id}}else if(action==='deletePhoto')return true;else if(action==='file'){if(p.photo)return {mime:'image/jpeg',base64:(localStorage.getItem('test-photo:'+p.photo)||'data:image/jpeg;base64,').split(',')[1]};return {mime:'application/pdf',base64:btoa('%PDF-1.4 isolated test'),name:'Test.pdf'}}else if(action==='read'){}else if(action==='activity')return true;else if(action==='deleteDraft'){if(r)r.deleted=true;save(rows);return {deleted:true}}else if(action==='save'){if(r.state!=='draft')throw Error('Contrôle verrouillé');if(p.revision!==r.revision)return {conflict:true,record:clone(r)};r.data=clone(p.data);r.revision++;}else if(action==='reopenSignatures'){r.signatures={};r.state='draft';r.revision++;}else if(action==='sign'){if(!r.signatures[p.party]){for(const id of Model.photos(r.data))if(!localStorage.getItem('test-photo:'+id)&&!id.startsWith('initial-'))throw Error('Photo non synchronisée');r.signatures[p.party]={...p,name:p.first+' '+p.last,at:new Date().toISOString()};r.state='locked';r.revision++;}}else if(action==='finalize'){if(!r.signatures.loueur||!r.signatures.locataire)throw Error('Signatures requises');r.state='final';r.revision++;}else if(action==='pdf'){if(r.state!=='final')throw Error('Clôture nécessaire');r.pdf=r.pdf||{id:'pdf-'+r.id,sha256:'confirmed',name:'Test.pdf'};result=r.pdf;}else throw Error('RPC inattendu : '+action);save(rows);if(window.__loseReply===action){window.__loseReply=null;throw Error('Réponse perdue')}return clone(result||r)}return {call:rpc,rawCall:rpc}})();const Auth=`+auth;
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAIAAAD/gAIDAAAAtElEQVR4nO3QQQkAIADAQKMbzWZawY8M4WABxo25ti4b+cFHwYIFKw8WLFh5sGDByoMFC1YeLFiw8mDBgpUHCxasPFiwYOXBggUrDxYsWHmwYMHKgwULVh4sWLDyYMGClQcLFqw8WLBg5cGCBSsPFixYebBgwcqDBQtWHixYsPJgwYKVBwsWrDxYsGDlwYIFKw8WLFh5sGDByoMFC1YeLFiw8mDBgpUHCxasPFiwYOXBgvWmA9UgwgrTHehcAAAAAElFTkSuQmCC','base64');
-test.beforeEach(async({page})=>{await page.route('**/js/transport.js',r=>r.fulfill({contentType:'text/javascript',body:transport}));await page.addInitScript(()=>{window.__calls=[];navigator.mediaDevices.getUserMedia=async()=>{throw Error('Caméra isolée')};});await page.goto('/');await expect(page.locator('#login')).toBeVisible();});
+test.beforeEach(async({page,baseURL})=>{
+  const site=new URL(baseURL);
+  await page.route('**/*',r=>{
+    const url=new URL(r.request().url());
+    if(url.origin!==site.origin)return r.abort();
+    if(url.pathname===new URL('./js/transport.js',site).pathname)return r.fulfill({contentType:'text/javascript',body:transport});
+    return r.continue();
+  });
+  await page.addInitScript(()=>{window.__calls=[];navigator.mediaDevices.getUserMedia=async()=>{throw Error('Caméra isolée')};});await page.goto('./');await expect(page.locator('#login')).toBeVisible();});
 async function login(page,admin=false){await page.locator('[name=code]').fill(admin?'admin-test':'controller-test');await page.getByRole('button',{name:'Valider le code',exact:true}).click();await page.locator('[name=personId]').selectOption('camille');await page.locator('#identity button').click();await expect(page.getByRole('heading',{name:'Dossiers sur cet appareil'})).toBeVisible();}
 async function create(page,plate='ZZ123TT',kind='pickup'){await page.locator('[data-action="new:'+kind+'"]').click();if(kind==='return')await page.locator('#return-vehicle').selectOption('missing');for(const [name,value] of Object.entries({plate,brand:'Test',model:'Fictif',color:'Blanc'}))await page.locator('#create [name='+name+']').fill(value);await page.getByRole('button',{name:'Créer la fiche',exact:true}).click();await page.locator('dialog [data-confirm]').click();await expect(page.getByRole('heading',{name:'Compteur et carburant'})).toBeVisible();}
 async function photo(page,key){await page.locator('[data-action="capture:'+key+'"]').click();await page.locator('dialog input[type=file]').setInputFiles({name:'camera.png',mimeType:'image/png',buffer:png});await expect(page.locator('[data-photo-slot="'+key+'"] img')).toBeVisible();}
@@ -25,7 +34,7 @@ test('saisie et nouvelle fiche hors ligne, persistance après rechargement',asyn
 test('correction après signature oblige à signer de nouveau',async({page})=>{await login(page);await create(page);await meter(page);await views(page);await sign(page,'loueur');await page.locator('[data-action=reopenSignatures]').click();await page.locator('dialog [data-confirm]').click();await expect(page.locator('.saved-signature')).toHaveCount(0);await page.locator('[data-field=remarks]').fill('Correction');await expect(page.locator('[data-action=finalize]')).toHaveCount(0);await sign(page,'loueur');await sign(page,'locataire');await finalize(page);await sync(page);expect((await drafts(page))[0].server.data.remarks).toBe('Correction');});
 test('retour sans prise en charge : parcours complet identique',async({page})=>{await login(page);await create(page,'ZZ125TT','return');await meter(page);await views(page);await sign(page,'loueur');await sign(page,'locataire');await finalize(page);await sync(page);const d=(await drafts(page))[0];expect(d.kind).toBe('return');expect(d.withoutInitial).toBe(true);expect(d.server.pdf.id).toBeTruthy();});
 test('retour lié : coordonnées initiales et aucune ancienne photo téléchargée',async({page})=>{await login(page);await page.evaluate(async()=>{const data=Model.newData('pickup',{plate:'ZZ126TT',brand:'Test',model:'Initial',color:'Blanc',type:'Voiture'});data.damages.old={id:'old',number:1,view:'avant',x:.25,y:.4,type:'Rayure',comment:'Initial',photos:['initial-photo']};const r={id:'source',edition:'2027',kind:'pickup',state:'final',data};localStorage.setItem('test-records',JSON.stringify({source:r}));await Storage.put('meta',{id:'returns:'+Auth.actor(),edition:'2027',rows:[{id:r.id,vehicle:data.vehicle}]});await Storage.put('meta',{id:'initial:2027:source',record:r});});await page.locator('[data-action="new:return"]').click();await page.locator('#return-vehicle').selectOption('source');await page.locator('[data-action="return:source"]').click();await meter(page);await expect(page.locator('.marker.initial')).toHaveCount(1);const d=(await drafts(page))[0];expect(d.data.damages.old.x).toBe(.25);expect(d.data.damages.old.y).toBe(.4);expect(await page.evaluate(()=>window.__calls.filter(c=>c.action==='file'))).toEqual([]);await views(page);await sign(page,'loueur');await sign(page,'locataire');await finalize(page);await sync(page);expect((await drafts(page))[0].server.state).toBe('final');});
-test('droits contrôleur et référent, affichage mobile sans débordement',async({page})=>{await login(page,true);await page.locator('[data-action=list]').click();await expect(page.getByRole('heading',{name:'Les véhicules'})).toBeVisible();const sizes=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));expect(sizes.scroll).toBeLessThanOrEqual(sizes.width+2);});
+test('droits contrôleur et référent, affichage mobile sans débordement',async({page})=>{await login(page,true);await page.locator('[data-action=list]').click();await expect(page.getByRole('heading',{name:'Dossiers véhicules'})).toBeVisible();const sizes=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));expect(sizes.scroll).toBeLessThanOrEqual(sizes.width+2);});
 test('annulation et doublon local ne créent pas de deuxième fiche',async({page})=>{await login(page);await page.locator('[data-action="new:pickup"]').click();await page.getByRole('button',{name:'Annuler',exact:true}).click();expect(await drafts(page)).toHaveLength(0);await create(page);await page.locator('#brand').click();await page.locator('[data-action="new:pickup"]').click();for(const [name,value] of Object.entries({plate:'ZZ123TT',brand:'Test',model:'Fictif',color:'Blanc'}))await page.locator('#create [name='+name+']').fill(value);await page.getByRole('button',{name:'Créer la fiche',exact:true}).click();await expect(page.locator('dialog')).toContainText('déjà');expect(await drafts(page)).toHaveLength(1);});
 test('échec IndexedDB à la signature conserve le tracé pour réessayer',async({page})=>{await login(page);await create(page);await meter(page);await views(page);await page.evaluate(()=>{const original=Storage.update;Storage.update=async(...args)=>{if(args[0]==='drafts'){const update=args[2];args[2]=d=>{const value=update(d);if(value?.localSignatures?.loueur&&window.__failLocal){window.__failLocal=false;throw Error('QuotaExceededError : stockage plein');}return value;};}return original(...args);};window.__failLocal=true;});const pad=page.locator('.recap-signatures section.entry').first();await pad.locator('select').selectOption('alex');const canvas=pad.locator('canvas');await canvas.scrollIntoViewIfNeeded();const b=await canvas.boundingBox();await page.mouse.move(b.x+20,b.y+30);await page.mouse.down();await page.mouse.move(b.x+90,b.y+60,{steps:6});await page.mouse.up();const before=await canvas.evaluate(c=>c.toDataURL());await pad.locator('[data-save]').click();await expect(pad.locator('[role=status]')).toContainText('stockage plein');expect(await canvas.evaluate(c=>c.toDataURL())).toBe(before);await pad.locator('[data-save]').click();await expect(page.locator('.saved-signature')).toHaveCount(1);});
 
@@ -51,4 +60,88 @@ test('vidéo : refus caméra, conservation locale, transfert repris et confirmat
  await expect.poll(()=>page.evaluate(async()=>(await Storage.all('videos')).length)).toBe(0);expect(await page.evaluate(()=>window.__videoOffsets)).toEqual([0,1048576]);
  await page.locator('[data-action=video]').click();await page.locator('#video-return').click();await expect(page.locator('#video-vehicle option')).toHaveCount(1);await page.locator('#video-back').click();
  await page.locator('[data-action=video]').click();await page.locator('#video-pickup').click();await expect(page.locator('#video-vehicle option')).toHaveCount(2);
+});
+
+test('Consulter protège la saisie locale, Annuler retrouve le filtre et Reprendre retrouve l’étape',async({page})=>{
+  await login(page,true);
+  await create(page);
+  await sync(page);
+  const draft=(await drafts(page))[0];
+  await page.evaluate(async id=>{
+    await Storage.update('drafts',id,d=>{
+      d.data.mileage=121212;
+      d.data.remarks='Texte du contrôle local';
+      d.dirty=true;d.generation++;
+      d.retryAt=Date.now()+3600000;
+      d.ui={step:2,view:'avant'};
+      return d;
+    });
+  },draft.id);
+  await page.locator('#brand').click();
+  await page.locator('[data-action=list]').click();
+  await page.locator('#search').fill('zz-123');
+  await page.locator('[data-action^="inspect:"]').click();
+  await expect(page.locator('#app')).toContainText('Lecture seule');
+  await expect(page.locator('#app')).toContainText('modifications locales');
+  await expect(page.locator('#app button[data-action^="fix:"]')).toHaveCount(0);
+  await expect(page.locator('[data-field=remarks]')).toBeDisabled();
+  const after=(await drafts(page))[0];
+  expect(after.dirty).toBe(true);
+  expect(after.data.mileage).toBe(121212);
+  expect(after.data.remarks).toBe('Texte du contrôle local');
+  expect(after.ui.step).toBe(2);
+  await page.locator('[data-action=list]').first().click();
+  await page.locator('[data-action="new:pickup"]').click();
+  await page.getByRole('button',{name:'Annuler'}).click();
+  await expect(page.locator('#search')).toHaveValue('zz-123');
+  await page.locator('[data-action^="referentTakeover:"]').click();
+  await expect(page.locator('[data-field=mileage]')).toHaveValue('121212');
+  expect(await page.evaluate(()=>window.__calls.filter(r=>r.action==='takeover'))).toHaveLength(0);
+});
+
+test('Les erreurs locales se retirent dossier par dossier pendant la synchronisation',async({page})=>{
+  await login(page);
+  await page.evaluate(async()=>{
+    for(const [id,plate,error] of [['fiche-01','ZZ123TT','Compteur déconnecté'],['fiche-02','ZZ124TT','Photo interrompue']]){
+      const data=Model.newData('pickup',{plate,type:'Voiture',brand:'Test',model:'Fictif',color:'Blanc'});
+      const server={id,data,edition:'2027',state:'draft',owner:Auth.actor(),signatures:{}};
+      await Storage.put('drafts',{id,data,base:data,kind:'pickup',edition:'2027',dirty:true,server,error,retryAt:Date.now()+3600000});
+    }
+  });
+  await page.locator('#brand').click();
+  const row=plate=>page.locator('.entry.compact').filter({hasText:plate});
+  const solve=id=>page.evaluate(id=>Storage.update('drafts',id,d=>({...d,error:null,dirty:false,retryAt:0})),id);
+  await expect(row('ZZ123TT')).toContainText('Compteur déconnecté');
+  await solve('fiche-01');
+  await expect(row('ZZ123TT')).toContainText('Données confirmées');
+  await expect(row('ZZ123TT')).not.toContainText('Compteur déconnecté');
+  await expect(row('ZZ123TT').locator('[data-action^="syncOne:"]')).toBeHidden();
+  await expect(row('ZZ124TT')).toContainText('Photo interrompue');
+  await expect(page.locator('#sync-status')).toContainText('Photo interrompue');
+  await solve('fiche-02');
+  await expect(page.locator('#sync-status')).toContainText('Tout est synchronisé');
+  await expect(row('ZZ124TT')).not.toContainText('Photo interrompue');
+});
+
+test('Ouvrir le récapitulatif ne valide aucune vue non vérifiée',async({page})=>{
+  await login(page);await create(page);await meter(page);
+  await page.locator('.steps [data-action="step:5"]').click();
+  await expect(page.locator('#panel')).toContainText('Vues à vérifier');
+  await expect(page.locator('.recap-signatures canvas')).toHaveCount(0);
+  expect(Object.values((await drafts(page))[0].data.views).filter(Boolean)).toHaveLength(0);
+  await page.locator('[data-action="fix:3:droite"]').click();
+  await page.locator('[data-action=nextView]').click();
+  await expect(page.locator('#summary-maps')).toBeVisible();
+  expect((await drafts(page))[0].data.views).toEqual({avant:false,droite:true,arriere:false,gauche:false,interieur:false});
+  await expect(page.locator('.recap-signatures canvas')).toHaveCount(0);
+});
+
+test('Une erreur de doublon ne survit pas à la correction de la plaque',async({page})=>{
+  await login(page);
+  await page.locator('[data-action="new:pickup"]').click();
+  await page.evaluate(()=>localStorage.setItem('test-records',JSON.stringify({d:{data:{vehicle:{plate:'ZZ123TT'}}}})));
+  const plate=page.locator('input[name=plate]'),notice=page.locator('#plate-check');
+  await plate.fill('ZZ123TT');await expect(notice).toContainText('existe déjà');
+  await plate.fill('ZZ123');await expect(notice).not.toContainText('existe déjà');
+  await plate.fill('ZZ124TT');await expect(notice).toContainText('Aucun dossier existant');
 });
