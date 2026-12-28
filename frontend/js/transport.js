@@ -84,7 +84,7 @@ const Transport=(()=>{
     });
   }
   async function rawCall(action,payload={}){
-    if(RunnerLink.embedded)return RunnerLink.request(action,payload);
+    if(RunnerLink.embedded||action==='adminConsole')return RunnerLink.request(action,payload);
     if(!navigator.onLine)throw Error('Hors ligne : les données restent sur ton appareil');
     const encoded=encodeURIComponent(JSON.stringify(payload));
     // Les codes et signatures ne doivent pas apparaître dans une URL.

@@ -1,6 +1,10 @@
 /* Navigation de Réception véhicules et entrée des contrôleurs sur le terrain. */
 const ReceptionUI=(()=>{
   const paths={
+    admin:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+    fleet:'M3 12l2-6h14l2 6v6H3zM3 12h18M6 15h1m10 0h1M5 18v2m14-2v2',
+    access:'M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM9 12l2 2 5-5',
+    unlock:'M6 10V7a6 6 0 0 1 11-2M4 10h16v11H4zM12 14v3',
     home:'M3 11 12 3l9 8v10h-6v-7H9v7H3z',
     list:'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18',
     device:'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM10 5h4m-3 14h2',
@@ -17,7 +21,7 @@ const ReceptionUI=(()=>{
   };
   const icon=id=>'<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="'+paths[id]+'"/></svg>';
   const items={
-    admin:[['list','Dossiers'],['device','Appareil'],['video','Vidéo'],['archives','Archives'],['qr','QR code']],
+    admin:[['admin','Admin'],['fleet','Véhicules'],['access','Accès'],['list','Dossiers'],['qr','QR code']],
     controller:[['home','Accueil'],['pickup','Réception'],['return','Restitution'],['video','Vidéo']]
   };
   function tabs(role,active){
