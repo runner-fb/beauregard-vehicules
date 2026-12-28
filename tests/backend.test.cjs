@@ -1,15 +1,5 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const vm=require('node:vm');const crypto=require('node:crypto');const M=require('../frontend/js/model.js');
-function env(){const rows=Object.fromEntries(['Records','Photos','Sessions','Audit','Operations','Editions','Amendments'].map(k=>[k,new Map()]));const properties=new Map([['ACTIVE_EDITION','2027'],['PEPPER','test-only-pepper'],['AUTH_EPOCH','1']]);const c={console,Date,JSON,Math,Number,String,Object,Array,Set,Map,Error,Utilities:{getUuid:()=>crypto.randomUUID(),DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'},computeDigest:(_,x)=>[...crypto.createHash('sha256').update(x).digest()]},CacheService:{getScriptCache:()=>({get:k=>cache.get(k)||null,put:(k,v)=>cache.set(k,v),remove:k=>cache.delete(k)})}};const cache=new Map();vm.createContext(c);for(const f of ['Model','Store','Auth','Records','Photos','Api'])vm.runInContext(fs.readFileSync(__dirname+'/../backend/'+f+'.gs','utf8'),c);c.props_=()=>({getProperty:k=>properties.get(k)||null,setProperty:(k,v)=>properties.set(k,v)});c.rows_=t=>[...rows[t].values()].map(x=>JSON.parse(JSON.stringify(x)));c.get_=(t,id)=>{const x=rows[t].get(id);return x?JSON.parse(JSON.stringify(x)):null};c.put_=(t,o)=>{rows[t].set(o.id,JSON.parse(JSON.stringify(o)));return o};c.lock_=f=>f();const controllerNames=[],files=new Map();
-c.controllerNamesSheet_=()=>({appendRow:r=>controllerNames.push(r)});
-c.Utilities.base64Decode=data=>Buffer.from(data,'base64');
-c.Utilities.base64Encode=bytes=>Buffer.from(bytes).toString('base64');
-c.Utilities.newBlob=(bytes,type,name)=>({getBytes:()=>bytes,name,type});
-c.DriveApp={getFileById:id=>files.get(id)};
-c.vehicleFolder_=()=>({getId:()=>'fiction',getFilesByName:name=>({hasNext:()=>files.has(name),next:()=>files.get(name)}),createFile:blob=>{
- const file={getId:()=>blob.name,getBlob:()=>blob,isTrashed:()=>false,getMimeType:()=>blob.type,getSize:()=>blob.getBytes().length};
- files.set(blob.name,file);return file;
-}});
-c.integrationPeople_=()=>[{id:'ref-test',first:'Test',last:'Recette',name:'Test Recette'}];properties.set('CODE_controller',c.hashCode_('controller-test','controller'));properties.set('CODE_admin',c.hashCode_('admin-test','admin'));return {c,rows,properties,s:{name:'Camille Test',role:'controller'},admin:{name:'Alex Admin',role:'admin'}}}
+const {env}=require('./server-fixture.cjs');
 const vehicle={plate:'AA-123-BB',brand:'Test',model:'Fictif',color:'Blanc',type:'9 places'};
 function create(e,kind='pickup',extra={}){const id=crypto.randomUUID();return e.c.create_(e.s,{id,kind,edition:'2027',data:M.newData(kind,vehicle),withoutInitial:kind==='return',...extra})}
 function complete(e,r){r.data.mileage=0;r.data.fuel='Plein';r.data.meterPhoto='photo-meter-'+r.id;r.data.fuelPhoto='photo-fuel-'+r.id;for(const v of M.views)r.data.views[v]=true;for(const id of M.photos(r.data))e.c.put_('Photos',{id,record:r.id,fileId:id});e.c.put_('Records',r);return r}
@@ -58,3 +48,82 @@ test('liste partagée des signataires : ajout idempotent sans signature réutili
 
 test('référent : liste serveur obligatoire, identité libre refusée',()=>{const e=env(),auth=e.c.login_({code:'admin-test'}),session=e.c.session_(auth.token,false);assert.throws(()=>e.c.identity_(session,{first:'Non',last:'Autorisé'}),/référent autorisé/);assert.throws(()=>e.c.identity_(session,{personId:'inconnu'}),/plus autorisée/);const result=e.c.identity_(session,{personId:'ref-test',first:'Faux',last:'Nom'});assert.equal(result.name,'Test Recette');assert.equal(result.actorId,'runner:ref-test');e.c.integrationPeople_=()=>[];assert.throws(()=>e.c.session_(auth.token),/SESSION_EXPIRED/);});
 test('contrôleur manuel ne crée aucun bénévole Runner et garde une identité stable',()=>{const e=env(),a=e.c.login_({code:'controller-test'}),b=e.c.login_({code:'controller-test'});const x=e.c.identity_(e.c.session_(a.token,false),{first:'Camille',last:'Test'}),y=e.c.identity_(e.c.session_(b.token,false),{first:'camille',last:'TEST'});assert.equal(x.actorId,y.actorId);assert.match(x.actorId,/^manual:/);});
+
+function adminFixture(){
+ const e=env(),{c}=e;
+ c.ContentService={MimeType:{JSON:'json'},createTextOutput(text){return {text,setMimeType(){return this}}}};
+ c.put_('Operations',{id:'settings:service',production:true,epoch:'fiction'});
+ function connect(role){
+   const {token}=c.login_({code:role+'-test'});
+   c.identity_(c.session_(token,false),{personId:'ref-test'});
+   return token;
+ }
+ const admin=connect('admin'),controller=connect('controller');
+ const post=(task,extra={})=>JSON.parse(c.doPost({postData:{type:'text/plain;charset=UTF-8',contents:JSON.stringify({
+  action:'adminConsole',task,token:admin,edition:'2027',production:true,modeEpoch:'fiction',...extra})}}).text);
+ return {...e,post,connect,admin,controller};
+}
+test('Console réservée aux administrateurs identifiés, par POST et pour la saison ouverte',()=>{
+ const {c,admin,controller,post}=adminFixture();
+ for(const task of ['code','access','pause','revoke','fleet','saveVehicle','removeVehicle']){
+  assert.equal(post(task,{token:controller,confirm:true}).ok,false);
+  assert.equal(post(task,{modeEpoch:'old'}).ok,false);
+  assert.equal(post(task,{production:false}).ok,false);
+  assert.equal(post(task,{token:''}).ok,false);
+  assert.equal(c.rpc({token:admin,action:'adminConsole',task}).ok,false);
+ }
+ const blank=c.login_({code:'admin-test'});assert.equal(post('access',{token:blank.token}).ok,false);
+ assert.equal(post('access').ok,true);assert.equal(post('fleet').ok,true);
+});
+test('Sessions distinctes, déconnexion individuelle, suspension et réouverture sans réactiver les anciens appareils',()=>{
+ const {post,controller,connect,c,admin}=adminFixture();
+ const second=connect('controller');
+ const list=post('access').data.sessions;
+ assert.equal(list.length,2);
+ assert.notEqual(list[0].ref,list[1].ref);
+ assert.ok(!JSON.stringify(list).includes(c.digest_(controller)));
+ assert.ok(!JSON.stringify(list).includes(controller));
+ assert.ok(!post('revoke',{ref:list[0].ref}).ok);
+ assert.ok(post('revoke',{ref:list[0].ref,confirm:true}).ok);
+ assert.equal(post('access').data.sessions.length,1);
+ assert.ok(post('pause',{paused:true,confirm:true}).ok);
+ assert.equal(c.rpc({action:'login',code:'controller-test'}).ok,false);
+ assert.equal(c.rpc({action:'serviceConfig',token:admin}).ok,true);
+ assert.ok(post('pause',{paused:false,confirm:true}).ok);
+ for(const token of [controller,second])assert.equal(c.rpc({action:'serviceConfig',token}).ok,false);
+ assert.ok(c.rpc({action:'login',code:'controller-test'}).ok);
+});
+test('Chaque code exige la confirmation admin, ferme seulement les sessions concernées et ne figure pas dans le journal',()=>{
+ for(const role of ['admin','controller']){
+   const {post,c,rows,admin,controller,connect}=adminFixture();
+   const runner=connect('admin'),s=c.session_(runner);s.runnerGrant='ticket';s.actorId='admin:runner';c.put_('Sessions',s);
+   c.runnerAdminGrant_=()=>({row:[null,null,null,null,null,s.id]});
+   const payload={role,currentCode:'admin-test',newCode:'nouveau-test-fictif',confirm:true};
+   for(const fail of [{currentCode:'erreur'},{confirm:false},{newCode:'court'},{newCode:'controller-test'},{newCode:'admin-test'},{role:'autre'}])assert.equal(post('code',{...payload,...fail}).ok,false);
+   const response=post('code',payload);
+   assert.equal(response.data.signOut,role==='admin');
+   assert.equal(c.session_(runner).role,'admin');
+   assert.equal(c.rpc({action:'serviceConfig',token:admin}).ok,role!=='admin');
+   assert.equal(c.rpc({action:'serviceConfig',token:controller}).ok,role!=='controller');
+   assert.throws(()=>c.login_({code:role+'-test'}));
+   assert.equal(c.login_({code:payload.newCode}).role,role);
+   assert.doesNotMatch(JSON.stringify([[...rows.Audit.values()],response]),/nouveau-test-fictif|admin-test|controller-test/);
+ }
+});
+test('Parc préparé par édition, conflits, doublons et impossibilité de réécrire un véhicule en cours',()=>{
+ const e=adminFixture(),{post}=e;
+ const change=(revision,fields={})=>post('saveVehicle',{revision,vehicle,...fields});
+ assert.ok(change(0).ok);
+ assert.equal(post('fleet').data.vehicles[0].plate,'AA123BB');
+ assert.ok(!change(0).ok);assert.ok(!change(1).ok);
+ assert.ok(change(1,{previous:'AA123BB',vehicle:{...vehicle,color:'Rouge'}}).ok);
+ assert.ok(!post('removeVehicle',{revision:2,previous:'AA123BB'}).ok);
+ assert.ok(post('removeVehicle',{revision:2,previous:'AA123BB',confirm:true}).ok);
+ assert.ok(change(3).ok);
+ const r=create(e);r.lastActivityAt='2020-01-01T00:00:00Z';e.c.put_('Records',r);
+ const data=post('fleet').data;assert.equal(data.vehicles.length,0);
+ assert.equal(data.records.length,1);assert.equal(data.records[0].canUnlock,true);
+ assert.ok(!change(4,{previous:'AA123BB'}).ok);
+ assert.ok(!post('removeVehicle',{revision:4,previous:'AA123BB',confirm:true}).ok);
+ assert.ok(!JSON.stringify(data).includes(r.lease));
+});
