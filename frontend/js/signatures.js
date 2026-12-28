@@ -14,9 +14,9 @@ const Signatures={
    select.onchange=async()=>{if(select.value==='add'){select.disabled=true;try{const person=await Signatures.addPerson();if(person){selected=person;if(!people.some(x=>x.id===person.id))people.push(person);options();}else{select.value=selected?.id||'';}}finally{select.disabled=false;}}else selected=people.find(x=>x.id===select.value)||null;};
   }else{const name=document.createElement('p');name.textContent=identity?.name||'';choice.append(name);}
   const canvas=host.querySelector('canvas'),ctx=canvas.getContext('2d');let down=false,ink=false;
-  function reset(){ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.strokeStyle='#152d26';ctx.lineWidth=3;ctx.lineCap='round';ink=false;}
+  function reset(){delete canvas.dataset.unsaved;ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.strokeStyle='#152d26';ctx.lineWidth=3;ctx.lineCap='round';ink=false;}
   const xy=e=>{const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)*canvas.width/r.width,(e.clientY-r.top)*canvas.height/r.height];};reset();
-  canvas.onpointerdown=e=>{if(busy)return;canvas.setPointerCapture(e.pointerId);down=true;ctx.beginPath();ctx.moveTo(...xy(e));};canvas.onpointermove=e=>{if(!down)return;ctx.lineTo(...xy(e));ctx.stroke();ink=true;};canvas.onpointerup=canvas.onpointercancel=()=>down=false;
+  canvas.onpointerdown=e=>{if(busy)return;canvas.setPointerCapture(e.pointerId);down=true;ctx.beginPath();ctx.moveTo(...xy(e));};canvas.onpointermove=e=>{if(!down)return;ctx.lineTo(...xy(e));ctx.stroke();ink=true;canvas.dataset.unsaved='true';};canvas.onpointerup=canvas.onpointercancel=()=>down=false;
   clear.onclick=()=>{if(!busy)reset();};
   save.onclick=async()=>{if(busy)return;if(!selected?.first||!selected?.last){message.textContent='Choisis le signataire.';return;}if(!ink){message.textContent='Trace la signature dans la zone prévue.';return;}busy=true;save.disabled=clear.disabled=true;save.setAttribute('aria-busy','true');message.textContent='Enregistrement de la signature…';try{await onSave({first:selected.first,last:selected.last,image:canvas.toDataURL('image/png')});}catch(e){message.textContent=e.message;}finally{busy=false;save.disabled=clear.disabled=false;save.removeAttribute('aria-busy');}};
  },

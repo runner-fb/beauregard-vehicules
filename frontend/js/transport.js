@@ -1,6 +1,6 @@
 const RunnerLink=(()=>{
  const q=new URLSearchParams(location.search);
- const embedded=q.get('runnerAdmin')==='1'&&q.get('embedded')==='1'&&window.parent!==window;
+ const embedded=!location.pathname.endsWith('/benevole.html')&&q.get('runnerAdmin')==='1'&&q.get('embedded')==='1'&&window.parent!==window;
  const trial=embedded&&q.get('trial')==='1';
  let changed=false;
  function post(type,props={}){if(embedded)window.parent.postMessage({...props,type,channel:'beauregard-54'},location.origin)}
@@ -88,21 +88,68 @@ const Transport=(()=>{
     if(!navigator.onLine)throw Error('Hors ligne : les données restent sur ton appareil');
     const encoded=encodeURIComponent(JSON.stringify(payload));
     // Les codes et signatures ne doivent pas apparaître dans une URL.
-    const privatePayload=action==='login'||action==='sign'||action==='photo'||action.startsWith('video');
+    const privatePayload=action==='login'||action==='identity'||action==='sign'||action==='photo'||action.startsWith('video');
     return !privatePayload&&encoded.length+window.VEHICLES_CONFIG.apiUrl.length+Auth.token().length+200<=MAX_GET_URL?get(action,payload):large(action,payload);
   }
   async function call(action,payload={}){if(['login','identity','logout','serviceConfig','setServiceMode','identities'].includes(action))return rawCall(action,payload);if(typeof Service==='undefined'||!Service.current())throw Error('Mode de fonctionnement non vérifié');if(Service.sandbox())return Sandbox.call(action,payload);const mode=Service.fresh()?Service.current():await Service.verify();if(!mode.production)throw Error('MODE_CHANGE : la saison a été désactivée');return rawCall(action,{...payload,production:true,modeEpoch:mode.epoch});}
   return {call,rawCall};
 })();
 const Auth=(()=>{
+  // L'entrée bénévole doit toujours demander l'identité, même sur un téléphone déjà connecté.
+  const volunteer=typeof location!=='undefined'&&location.pathname.endsWith('/benevole.html');
+  const key=volunteer?'bg-controller-session-v1':'bg-session';
   let session=null;
-  if(!RunnerLink.embedded)try{session=JSON.parse(sessionStorage.getItem('bg-session')||localStorage.getItem('bg-session')||'null')}catch{}
+  function stored(){
+    try{return JSON.parse((!volunteer&&sessionStorage.getItem(key))||localStorage.getItem(key)||'null')}catch{return null}
+  }
+  if(!RunnerLink.embedded&&!volunteer)session=stored();
   function token(){return current()?.token||''}
   function current(){if(session&&(!['admin','controller'].includes(session.role)||!Number.isFinite(session.expires)||session.expires<=Date.now()))invalidate();return session}
-  function save(s){session=s;if(RunnerLink.embedded)return;sessionStorage.setItem('bg-session',JSON.stringify(s));try{localStorage.setItem('bg-session',JSON.stringify(s));}catch{}}
+  function save(s){
+    if(volunteer&&s.role!=='controller')throw Error('Utilise le code contrôleur pour cet accès bénévole.');
+    session=s;
+    if(RunnerLink.embedded)return;
+    try{if(!volunteer)sessionStorage.setItem(key,JSON.stringify(s));localStorage.setItem(key,JSON.stringify(s));}catch{}
+  }
   async function login(code,admin){const s=await Transport.call('login',{code,admin});save(s);return s}
   async function identity(first,last,personId=null,handoff=null){const s=await Transport.call('identity',{first,last,personId,handoff});save({...session,...s});return s}
-  function invalidate(){session=null;if(!RunnerLink.embedded){sessionStorage.removeItem('bg-session');localStorage.removeItem('bg-session');}window.dispatchEvent(new Event('bg-session-ended'))}
+  function forget(){
+    session=null;
+    try{sessionStorage.removeItem(key);localStorage.removeItem(key);}catch{}
+  }
+  function invalidate(){if(!RunnerLink.embedded)forget();else session=null;window.dispatchEvent(new Event('bg-session-ended'))}
+  function previousController(){
+    const s=volunteer?stored():null;
+    return s?.role==='controller'&&s.actorId&&s.token&&s.first&&s.last&&s.name&&Number.isFinite(s.expires)&&s.expires>Date.now()?s:null;
+  }
+  const knownDevice=()=>!!previousController();
+  const normalized=value=>String(value).normalize('NFKC').trim().replace(/\s+/gu,' ').toLocaleLowerCase('fr');
+  async function volunteerLogin(first,last,code){
+    if(!volunteer||RunnerLink.embedded)throw Error('Accès bénévole requis.');
+    const saved=previousController();
+    const matches=s=>s&&normalized(first)===normalized(s.first)&&normalized(last)===normalized(s.last);
+    if(!code&&!matches(saved))throw Error('CODE_REQUIS');
+    try{
+      if(code){
+        if(!navigator.onLine)throw Error('Connecte-toi au réseau pour valider le code contrôleur.');
+        const provisional=await Transport.call('login',{code,admin:false});
+        if(provisional.role!=='controller'||!provisional.token)throw Error('Utilise le code contrôleur pour cet accès bénévole.');
+        session=provisional;
+        const info=await Transport.call('identity',{first,last});
+        if(!info?.actorId||!info.name||!matches(info)||info.role&&info.role!=='controller')throw Error('Identité non confirmée. Réessaie.');
+        save({...provisional,...info});
+      }else{
+        session=saved;
+      }
+      if(navigator.onLine)await Service.verify();
+      if(!Service.current())throw Error('Reconnecte-toi pour vérifier la saison.');
+      if(!current()?.name)throw Error('SESSION_EXPIRED');
+    }catch(error){
+      session=null;
+      if(error.message==='SESSION_EXPIRED'){forget();throw Error('CODE_REQUIS');}
+      throw error;
+    }
+  }
   async function logout(){try{await Transport.call('logout')}finally{invalidate()}}
   function actor(){const s=current();return s?String(s.actorId||s.name||'').trim().normalize('NFKC').toLocaleLowerCase('fr')+'|'+s.role:'';}
   function allows(d){const s=current();return !!(s?.name&&d&&(s.role==='admin'||d.edition===s.edition&&(d.server?.owner||d.owner)===actor()));}
@@ -112,5 +159,5 @@ const Auth=(()=>{
     if(access?.role!=='admin'||!access.name||!(access.expires>Date.now())||!RunnerLink.trial&&!access.token)throw Error('SESSION_EXPIRED');
     save(access);
   }
-  return {enterRunner,token,current,login,identity,logout,invalidate,allows,actor};
+  return {volunteer,knownDevice,volunteerLogin,enterRunner,token,current,login,identity,logout,invalidate,allows,actor};
 })();

@@ -1,6 +1,7 @@
 (()=>{'use strict';
- const runnerParams=new URLSearchParams(location.search),runnerAdmin=runnerParams.get('runnerAdmin')==='1';let runnerEntryPending=runnerAdmin;
+ const runnerParams=new URLSearchParams(location.search),runnerAdmin=!Auth.volunteer&&runnerParams.get('runnerAdmin')==='1';let runnerEntryPending=runnerAdmin;
  if(RunnerLink.embedded)document.body.classList.add('runner-embedded');
+ let controlKind=null;
 
  // La lecture d'un dossier distant ne doit jamais écrire dans la file de travail.
  let inspection=null,fromDossiers=false;
@@ -17,7 +18,8 @@
  const get=async()=>{const d=consultation&&inspection?.id===current?inspection:await Storage.get('drafts',current);if(d&&!Auth.allows(d))throw Error('SESSION_EXPIRED');return d;};const readonly=d=>!!d.localState||consultation||d.suspended||d.server?.archived||!!d.server&&((d.server.state!=='draft'&&!d.needsReopen)||d.server.owner!==Auth.actor());
  const deletable=d=>!!d&&!d.localState&&(!d.server||d.server.state==='draft')&&!Object.keys(d.server?.signatures||{}).length;
  const icon=(symbol,label,action,disabled=false)=>`<button class="quiet icon-action" data-action="${action}" aria-label="${label}" title="${label}" ${disabled?'disabled':''}>${symbol}</button>`;
- async function home(){if(runnerEntryPending){if(Auth.current()?.role!=='admin'){login();return;}if(Auth.current()?.name){runnerEntryPending=false;await admin();return;}}const access=Auth.current();await saveChain;const abandoned=document.querySelector('#create')?.dataset.generalPhoto;if(abandoned)await Photos.discardLocal([abandoned]);if(!Auth.current()?.name){login();return;}if(!Service.current())await Service.verify();mode='home';current=null;inspection=null;fromDossiers=false;consultation=false;returnToSummary=false;const ds=(await Storage.all('drafts')).filter(d=>Auth.allows(d)&&!d.suspended&&!d.deleted&&d.edition===(Auth.current()?.edition||VEHICLES_CONFIG.edition));if(Auth.current()!==access||!access?.name){login();return;}app.innerHTML=`<div class="grid home-actions"><button class="hero-action" data-action="new:pickup">↗ Prise en charge</button><button class="hero-action secondary" data-action="new:return">↙ Restitution</button>${button('Filmer un véhicule','video','hero-action')}${Auth.current()?.role==='admin'?button('Tous les dossiers','list','hero-action consult'):''}</div><section id="sync-status" class="card" role="status" aria-live="polite">Vérification des synchronisations…</section><section class="card"><h2>Dossiers sur cet appareil</h2>${ds.map(d=>`<div class="entry compact"><div class="between"><h3>${esc(d.data.vehicle.plate||'Véhicule à identifier')}</h3><span class="badge">${esc(stateName(d.localState||d.server?.state))}</span></div><small>${kindName(d.kind)} · ${esc(d.data.vehicle.brand+' '+d.data.vehicle.model)} · ${esc(d.controller)}</small><small>${date(d.updatedAt)} · <strong data-sync-label>${Service.sandbox()?'Essai en mémoire':Sync.pending(d)?'En attente de synchronisation':'Données confirmées'}</strong><span data-local-error="${esc(d.id)}">${esc(localIssue(d))}</span></small><small>Progression : ${Model.progress(d.data,d.kind,d.server||{})} %</small><progress value="${Model.progress(d.data,d.kind,d.server||{})}" max="100" aria-label="Progression du contrôle"></progress><div class="reception-pair">${button(d.server?.state==='final'?'Consulter':'Reprendre','open:'+esc(d.id))}${!Service.sandbox()?`<button type="button" class="secondary" data-action="syncOne:${esc(d.id)}" ${Sync.pending(d)?'':'hidden'}>Synchroniser</button>`:''}</div>${deletable(d)||!Service.sandbox()?`<details class="reception-settings"><summary>Autres actions</summary>${!Service.sandbox()?button('Sauvegarde par e-mail','email:'+esc(d.id),'quiet'):''}${deletable(d)?button('Supprimer ce brouillon','delete:'+esc(d.id),'quiet'):''}</details>`:''}</div>`).join('')||'<p class="muted">Tes contrôles apparaîtront ici.</p>'}</section>${Auth.current()?.role==='admin'&&!RunnerLink.trial?'<details class="reception-settings"><summary>Réglages de la saison</summary><label><input type="checkbox" id="service-switch" '+(Service.current()?.production?'checked':'')+'> Enregistrer les contrôles réels pour toute l’équipe</label></details>':''}`;status();syncBlock();scrollTo(0,0);}
+ async function home(){if(runnerEntryPending){if(Auth.current()?.role!=='admin'){login();return;}if(Auth.current()?.name){runnerEntryPending=false;await admin();return;}}const access=Auth.current();await saveChain;const abandoned=document.querySelector('#create')?.dataset.generalPhoto;if(abandoned)await Photos.discardLocal([abandoned]);if(!Auth.current()?.name){login();return;}if(!Service.current())await Service.verify();mode='home';current=null;inspection=null;fromDossiers=false;consultation=false;returnToSummary=false;const ds=(await Storage.all('drafts')).filter(d=>Auth.allows(d)&&!d.suspended&&!d.deleted&&d.edition===(Auth.current()?.edition||VEHICLES_CONFIG.edition));if(Auth.current()!==access||!access?.name){login();return;}app.innerHTML=`<section class="reception-hub"><h1>${access.role==='admin'?'Sur cet appareil':'Mes contrôles'}</h1>
+   <div class="reception-pair">${button('Prise en charge','new:pickup')}${button('Restitution','new:return','secondary')}</div></section><section id="sync-status" class="card" role="status" aria-live="polite">Vérification des synchronisations…</section><section class="card"><h2>Dossiers sur cet appareil</h2>${ds.map(d=>`<div class="entry compact"><div class="between"><h3>${esc(d.data.vehicle.plate||'Véhicule à identifier')}</h3><span class="badge">${esc(stateName(d.localState||d.server?.state))}</span></div><small>${kindName(d.kind)} · ${esc(d.data.vehicle.brand+' '+d.data.vehicle.model)} · ${esc(d.controller)}</small><small>${date(d.updatedAt)} · <strong data-sync-label>${Service.sandbox()?'Essai en mémoire':Sync.pending(d)?'En attente de synchronisation':'Données confirmées'}</strong><span data-local-error="${esc(d.id)}">${esc(localIssue(d))}</span></small><small>Progression : ${Model.progress(d.data,d.kind,d.server||{})} %</small><progress value="${Model.progress(d.data,d.kind,d.server||{})}" max="100" aria-label="Progression du contrôle"></progress><div class="reception-pair">${button(d.server?.state==='final'?'Consulter':'Reprendre','open:'+esc(d.id))}${!Service.sandbox()?`<button type="button" class="secondary" data-action="syncOne:${esc(d.id)}" ${Sync.pending(d)?'':'hidden'}>Synchroniser</button>`:''}</div>${deletable(d)||!Service.sandbox()?`<details class="reception-settings"><summary>Autres actions</summary>${!Service.sandbox()?button('Sauvegarde par e-mail','email:'+esc(d.id),'quiet'):''}${deletable(d)?button('Supprimer ce brouillon','delete:'+esc(d.id),'quiet'):''}</details>`:''}</div>`).join('')||'<p class="muted">Tes contrôles apparaîtront ici.</p>'}</section>${Auth.current()?.role==='admin'&&!RunnerLink.trial?'<details class="reception-settings"><summary>Réglages de la saison</summary><label><input type="checkbox" id="service-switch" '+(Service.current()?.production?'checked':'')+'> Enregistrer les contrôles réels pour toute l’équipe</label></details>':''}`;status();syncBlock();scrollTo(0,0);}
 
  async function critical(label,operation){const dlg=document.createElement('dialog');dlg.innerHTML='<p role="status"></p><progress aria-label="Enregistrement local"></progress>';dlg.querySelector('p').textContent=label;dlg.oncancel=e=>e.preventDefault();document.body.append(dlg);dlg.showModal();try{return await operation();}finally{dlg.remove();}}
  let syncStatusVersion=0;
@@ -68,7 +70,22 @@
   }catch(e){if(box?.isConnected&&version===syncStatusVersion)box.textContent='État de synchronisation indisponible : '+e.message;}
  }
  window.addEventListener('bg-local-change',syncBlock);window.addEventListener('bg-sync-change',syncBlock);
- function login(){inspection=null;fromDossiers=false;consultation=false;returnToSummary=false;listFilters.clear();if(RunnerLink.embedded){current=null;app.innerHTML='<h1>Session terminée</h1><p>Reviens dans Runner pour rouvrir Réception véhicules.</p>';return;}current=null;document.querySelectorAll('dialog').forEach(d=>d.remove());mode='login';document.querySelector('#dossiers').hidden=true;app.innerHTML=`<a class="button quiet" target="_top" href="https://runner-fb.github.io/planning-pwa/">← Retour appli Runner</a><h1>Code d’accès</h1><form id="login" class="card"><label>Code d’accès<div class="password-control"><input id="access-code" name="code" type="password" required autocomplete="current-password"></div></label><button type="button" class="quiet" data-action="toggleCode" aria-controls="access-code" aria-pressed="false">Afficher le code</button><button type="submit">Valider le code</button></form>`;}
+ function login(){
+  ReceptionUI.tabs(null);inspection=null;fromDossiers=false;consultation=false;returnToSummary=false;listFilters.clear();if(RunnerLink.embedded){current=null;app.innerHTML='<h1>Session terminée</h1><p>Reviens dans Runner pour rouvrir Réception véhicules.</p>';return;}current=null;document.querySelectorAll('dialog').forEach(d=>d.remove());mode='login';document.querySelector('#dossiers').hidden=true;
+  if(Auth.volunteer){
+    document.querySelector('#account').textContent='Connexion';
+    ReceptionUI.entry(app,async(first,last,code)=>{
+      if(formBusy||operationBusy)return;
+      formBusy=true;
+      try{
+        await Auth.volunteerLogin(first,last,code);
+        document.body.classList.remove('asking-controller');
+        await home();Sync.wake();
+      }finally{formBusy=false;}
+    });
+    scrollTo(0,0);return;
+  }
+  app.innerHTML=`<a class="button quiet" target="_top" href="https://runner-fb.github.io/planning-pwa/">← Retour appli Runner</a><h1>Code d’accès</h1><form id="login" class="card"><label>Code d’accès<div class="password-control"><input id="access-code" name="code" type="password" required autocomplete="current-password"></div></label><button type="button" class="quiet" data-action="toggleCode" aria-controls="access-code" aria-pressed="false">Afficher le code</button><button type="submit">Valider le code</button></form>`;}
  function confirmDialog(message){return new Promise(resolve=>{const dlg=document.createElement('dialog');dlg.innerHTML=`<h2>Confirmation</h2><p>${esc(message)}</p><div class="actions"><button data-confirm>Confirmer</button><button data-cancel class="secondary">Annuler</button></div>`;document.body.append(dlg);dlg.showModal();const finish=value=>{dlg.remove();resolve(value)};dlg.querySelector('[data-confirm]').onclick=()=>finish(true);dlg.querySelector('[data-cancel]').onclick=()=>finish(false);dlg.oncancel=()=>finish(false);});}
  function messageDialog(message){const dlg=document.createElement('dialog');dlg.innerHTML='<h2>Information</h2><p>'+esc(message)+'</p><button>Fermer</button>';document.body.append(dlg);dlg.showModal();dlg.querySelector('button').onclick=()=>dlg.remove();dlg.oncancel=()=>dlg.remove();}
  const viewLabel=v=>({avant:'Avant',arriere:'Arrière',droite:'Droite',gauche:'Gauche',interieur:'Intérieur'})[v]||v;
@@ -80,7 +97,23 @@
  async function identity(){mode='identity';manualIdentity=null;const admin=Auth.current()?.role==='admin';app.innerHTML='<h1>'+ (admin?'Quel référent intervient ?':'Qui réalise le contrôle ?')+'</h1><p>Chargement des personnes autorisées…</p>';let result;try{result=await Transport.call('identities',{handoff:runnerTicket});}catch(e){if(admin){app.innerHTML='<h1>Référents indisponibles</h1><p>'+esc(e.message)+'</p><button id="retry-identities">Réessayer</button>';document.querySelector('#retry-identities').onclick=()=>identity().catch(fail);return;}result={people:[],warning:'Liste des contrôleurs indisponible. Réessaie ou indique ton identité.'};}if(!result.selected)runnerTicket=null;app.innerHTML='<h1>'+ (admin?'Quel référent intervient ?':'Qui réalise le contrôle ?')+'</h1><p>Ton identité sera enregistrée dans l’historique.</p>'+(result.warning?'<p role="status">'+esc(result.warning)+'</p>':'')+'<form id="identity" class="card"><label>Identité<select name="personId" required><option value="">Choisis ton nom</option>'+result.people.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===result.selected?'selected':'')+'>'+esc(p.name)+'</option>').join('')+(!admin?'<option value="manual">Je ne suis pas dans la liste</option>':'')+'</select></label><p id="manual-name"></p><button>Continuer</button></form>';const select=document.querySelector('[name=personId]');select.onchange=async()=>{runnerTicket=null;if(select.value!=='manual')return;const value=await new Promise(resolve=>{const dlg=document.createElement('dialog');dlg.innerHTML='<h2>Ton identité pour ce contrôle</h2><form><label>Prénom<input name="first" required maxlength="60"></label><label>Nom<input name="last" required maxlength="60"></label><button>Valider</button><button type="button">Annuler</button></form>';document.body.append(dlg);dlg.showModal();const finish=value=>{dlg.remove();resolve(value);};dlg.querySelector('form').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),first=String(f.get('first')).trim(),last=String(f.get('last')).trim();if(first&&last)finish({first,last});};dlg.querySelector('[type=button]').onclick=()=>finish(null);dlg.oncancel=()=>finish(null);});manualIdentity=value;if(!value)select.value='';document.querySelector('#manual-name').textContent=value?value.first+' '+value.last:'';};}
 
  async function newControl(kind){consultation=false;inspection=null;returnToSummary=false;current=null;if(!Auth.current()?.name){login();return;}mode='new';app.innerHTML=`<span class="eyebrow">${kindName(kind)}</span><h1>Identifie le véhicule</h1><form id="create" data-kind="${kind}" data-id="${crypto.randomUUID()}" class="card compact-form"><div class="split"><label>Immatriculation<input name="plate" required pattern="[A-Z]{2}[0-9]{3}[A-Z]{2}" maxlength="7" autocapitalize="characters" placeholder="AA123BB" inputmode="text"></label><label>Type<select name="type">${Model.types.map(t=>`<option>${t}</option>`).join('')}</select></label><label>Marque<input name="brand" required maxlength="100"></label><label>Modèle<input name="model" required maxlength="100"></label><label>Couleur<input name="color" required maxlength="100"></label></div><h3>Photo générale</h3><div id="new-general-photo"></div>${button('📷 Prendre photo','newPhoto','secondary')}<p id="plate-check" role="status">Renseigne l’immatriculation pour vérifier sa disponibilité.</p>${kind==='return'?'<div class="warning">Utilise cette création exceptionnelle uniquement si aucun état des lieux initial n’est disponible.</div><input type="hidden" name="withoutInitial" value="1">':''}<div class="actions"><button>Créer la fiche</button>${button('Annuler','cancelStart','secondary')}</div></form>`;}
- async function returnSelection(){mode='returnSelection';consultation=false;current=null;const cache=await Storage.get('meta','returns:'+Auth.actor());const rows=!navigator.onLine&&cache?.edition===Auth.current().edition?cache.rows:await Transport.call('returnCandidates');app.innerHTML=(fromDossiers&&Auth.current().role==='admin'?dossierBack():button('‹ Accueil','home','quiet'))+'<h1>Restitution</h1><label>Véhicule<select id="return-vehicle"><option value="">Choisis le véhicule</option>'+rows.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.vehicle.plate+' · '+r.vehicle.brand+' '+r.vehicle.model)+'</option>').join('')+'<option value="missing">Mon véhicule n’apparaît pas dans la liste</option></select></label><section id="return-preview"></section>';document.querySelector('#return-vehicle').onchange=async e=>{try{const id=e.target.value,box=document.querySelector('#return-preview');box.innerHTML='';if(id==='missing'){await newControl('return');return;}if(!id)return;const cached=await Storage.get('meta','initial:'+Auth.current().edition+':'+id);const initial=cached?.record||await Transport.call('returnInitial',{id});if(!cached)await Storage.put('meta',{id:'initial:'+Auth.current().edition+':'+id,record:initial});const r={id,vehicle:initial.data.vehicle,photo:initial.data.generalPhoto?(await Storage.get('photos',initial.data.generalPhoto))?.data:null};if(document.querySelector('#return-vehicle')?.value!==id)return;box.innerHTML='<div class="card"><h2>'+esc(r.vehicle.plate)+'</h2><p>'+esc([r.vehicle.type,r.vehicle.brand,r.vehicle.model,r.vehicle.color].join(' · '))+'</p><div id="return-photo"></div><div class="actions">'+button('Restituer véhicule','return:'+id)+'</div></div>';if(r.photo){const im=new Image();im.src=r.photo;im.alt='Photo générale';im.className='general-preview';box.querySelector('#return-photo').append(im);}}catch(e){fail(e)}};}
+ async function returnSelection(){
+  const user=Auth.current();
+  mode='returnSelection';consultation=false;current=null;inspection=null;returnToSummary=false;
+  app.innerHTML='<h1>Restitution</h1><p role="status">Recherche des véhicules…</p>';
+  scrollTo(0,0);
+  let rows;
+  try{
+    const cache=await Storage.get('meta','returns:'+Auth.actor());
+    rows=!navigator.onLine&&cache?.edition===user.edition?cache.rows:await Transport.call('returnCandidates');
+  }catch(e){
+    if(e.message==='SESSION_EXPIRED')throw e;
+    if(Auth.current()!==user||mode!=='returnSelection')return;
+    app.innerHTML='<h1>Restitution</h1><p role="alert">'+(navigator.onLine?'Impossible de charger les véhicules.':'La liste des véhicules n’est pas encore disponible hors ligne. Reconnecte-toi puis réessaie.')+'</p><div class="actions">'+(fromDossiers?dossierBack():button('Accueil','home','quiet'))+button('Réessayer','new:return')+'</div>';
+    return;
+  }
+  if(Auth.current()!==user||mode!=='returnSelection')return;
+  app.innerHTML=(fromDossiers&&Auth.current().role==='admin'?dossierBack():button('‹ Accueil','home','quiet'))+'<h1>Restitution</h1><label>Véhicule<select id="return-vehicle"><option value="">Choisis le véhicule</option>'+rows.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.vehicle.plate+' · '+r.vehicle.brand+' '+r.vehicle.model)+'</option>').join('')+'<option value="missing">Mon véhicule n’apparaît pas dans la liste</option></select></label><section id="return-preview"></section>';document.querySelector('#return-vehicle').onchange=async e=>{try{const id=e.target.value,box=document.querySelector('#return-preview');box.innerHTML='';if(id==='missing'){await newControl('return');return;}if(!id)return;const cached=await Storage.get('meta','initial:'+Auth.current().edition+':'+id);const initial=cached?.record||await Transport.call('returnInitial',{id});if(!cached)await Storage.put('meta',{id:'initial:'+Auth.current().edition+':'+id,record:initial});const r={id,vehicle:initial.data.vehicle,photo:initial.data.generalPhoto?(await Storage.get('photos',initial.data.generalPhoto))?.data:null};if(document.querySelector('#return-vehicle')?.value!==id)return;box.innerHTML='<div class="card"><h2>'+esc(r.vehicle.plate)+'</h2><p>'+esc([r.vehicle.type,r.vehicle.brand,r.vehicle.model,r.vehicle.color].join(' · '))+'</p><div id="return-photo"></div><div class="actions">'+button('Restituer véhicule','return:'+id)+'</div></div>';if(r.photo){const im=new Image();im.src=r.photo;im.alt='Photo générale';im.className='general-preview';box.querySelector('#return-photo').append(im);}}catch(e){fail(e)}};}
  async function makeLocal(kind,data,opts={}){view='avant';returnToSummary=false;const id=opts.id||crypto.randomUUID(),modeEpoch=Service.current().epoch,sandbox=Service.sandbox();await critical('Enregistrement local du contrôle…',async()=>{const existing=await Storage.get('drafts',id);if(Service.current().epoch!==modeEpoch)throw Error('MODE_CHANGE : recommence dans le mode actuel');if(!existing){const d={id,sandbox,creationOp:id,owner:Auth.actor(),modeEpoch:Service.current().epoch,edition:Auth.current().edition,kind,data:Model.clone(data),server:null,base:Model.clone(data),dirty:true,generation:1,controller:Auth.current().name,updatedAt:new Date().toISOString(),conflicts:[],removedPhotos:[],initialId:opts.initialId||null,initialLoaded:!!opts.initialId,withoutInitial:!!opts.withoutInitial};await Storage.put('drafts',d);}});consultation=false;current=id;step=2;Sync.wake();await render();}
  let plateSequence=0;
  async function checkPlate(form){
@@ -157,9 +190,9 @@
   mode='list';current=null;inspection=null;consultation=true;archiveList=archives;fromDossiers=true;returnToSummary=false;
   const ed=edition||Auth.current().edition;listEdition=ed;
   const key=ed+':'+archives,filter=listFilters.get(key)||{query:'',state:'',y:0};listFilters.set(key,filter);
-  app.innerHTML=`<section class="reception-hub"><h1>${archives?'Archives':'Dossiers véhicules'}</h1>
+  app.innerHTML=`<section class="reception-hub">
+   <div class="dossier-title"><h1>${archives?'Archives':'Dossiers véhicules'}</h1>${button('Actualiser','refreshList','quiet')}</div>
    ${archives?'':`<div class="reception-pair">${button('Prise en charge','new:pickup')}${button('Restitution','new:return','secondary')}</div>`}
-   <nav class="reception-nav" aria-label="Dossiers">${button('Sur cet appareil','home','quiet')}${button(archives?'Dossiers actifs':'Archives',archives?'list':'archives','quiet')}${button('Actualiser',archives?'archives':'list','quiet')}</nav>
    <div id="dossier-list"><p role="status">Chargement des dossiers…</p></div></section>`;
   const content=document.querySelector('#dossier-list');
   let rows;
@@ -209,7 +242,7 @@
   if(pending)await Storage.put('meta',{id:'before-takeover:'+id+':'+Date.now(),draft:oldLocal});
   const saved=await Transport.call('takeover',{id,revision:r.revision,op:crypto.randomUUID()});await Storage.put('drafts',{id,edition:saved.edition,kind:saved.kind,data:Model.clone(saved.data),base:Model.clone(saved.data),server:saved,dirty:false,generation:0,controller:saved.updatedBy,conflicts:[],removedPhotos:[]});current=id;consultation=false;returnToSummary=false;view='avant';step=1;await render();return;}
  if(action==='unlock'){if(!await confirmDialog('Archiver cette fiche sans perdre ses informations et autoriser une nouvelle création ?'))return;await Transport.call('archiveControl',{id,revision:r.revision,op:crypto.randomUUID()});}else{if(!await confirmDialog('Supprimer ce dossier ?'))return;const signed=r.state!=='draft'||Object.keys(r.signatures||{}).length>0;if(signed&&!await confirmDialog('Ce dossier est signé. Confirme une seconde fois sa suppression.'))return;await Transport.call('deleteControl',{id,revision:r.revision,op:crypto.randomUUID(),confirm:true,confirmSigned:signed});}await Sync.run();await list();}
- async function render(){await saveChain;if(!Auth.current()?.name){login();return;}const d=await get();if(!Auth.current()?.name){login();return;}if(!d||d.deleted||d.suspended)return home();mode='control';const readNote=consultation?'<p class="readonly">'+(inspection?.offline?'Lecture seule · dernière version reçue sur cet appareil.':'Lecture seule · version du serveur.')+(inspection?.hasPending?' Des modifications locales restent sur cet appareil.':'')+'</p>':'';const ro=readonly(d)||d.edition!==(Auth.current()?.edition||VEHICLES_CONFIG.edition);if(d.server?.state==='final'||d.edition!==(Auth.current()?.edition||VEHICLES_CONFIG.edition))step=5;const v=d.data.vehicle;if(d.localState==='final'||d.server?.state==='final'){app.innerHTML=`<h1>${esc(v.plate)}</h1>${readNote}<p><span class="badge">Clôturé</span> · ${esc(v.brand+' '+v.model)} · ${Service.sandbox()?'Essai':d.dirty?'Synchronisation en attente':'Synchronisé'}</p><section id="panel" class="card"><div class="actions closed-actions">${!Service.sandbox()?button('Voir le PDF','pdf'):''}${button('Voir les avenants','amendments','secondary')}${!Service.sandbox()&&Auth.current()?.role==='admin'&&d.kind==='pickup'&&!d.server?.archived?button('Créer un avenant','amendment','secondary'):''}${button('Nouveau contrôle','new:pickup','secondary')}${returnButton()}</div></section>`;const closed=document.createElement('section');const info=document.createElement('p');info.textContent=[kindName(d.kind),v.type,v.color,d.data.mileage!=null?d.data.mileage+' km':'',d.data.fuel?'Carburant · '+d.data.fuel:'',d.data.remarks].filter(Boolean).join(' · ');closed.append(info);closed.className='card';document.querySelector('#panel').append(closed);if(d.server?.state!=='final')closed.textContent='Contrôle terminé sur cet appareil. Synchronisation et PDF en attente de confirmation.';else{const videoBox=document.createElement('section');closed.append(videoBox);Videos.mount(videoBox,d.id,fail);}status(consultation?'Consultation en lecture seule':Sync.pending(d)?'Synchronisation en attente':'Données locales enregistrées');return;}app.innerHTML=`<div class="between"><div><span class="eyebrow">${kindName(d.kind)} · ${esc(d.edition)}</span><h1>${esc(v.plate)}</h1><p class="muted">${esc(v.brand+' '+v.model)} · ${esc(v.type)}</p></div>${returnButton()}</div>${readNote}${d.kind==='return'&&!d.server?.initialId&&!d.initialLoaded?'<div class="warning">Retour sans état des lieux initial disponible.</div>':''}${!consultation?`<p class="error" data-sync-current="${esc(d.id)}" ${d.error?'':'hidden'}><span>${esc(d.error)}</span> ${button('Réessayer','sync','secondary')}</p>`:''}${d.duplicates?`<section class="warning"><h2>Un contrôle est déjà ouvert</h2>${d.duplicates.map(x=>`<p><strong>${esc(x.plate)} — ${esc(x.controller)}</strong><br>Dernière activité : ${date(x.updatedAt)}</p><progress value="${x.progress}" max="100"></progress><p>${x.controller===Auth.current()?.name?'Tu as déjà un contrôle en cours. Reprends-le pour continuer.':'Avant de continuer, va voir '+esc(x.controller)+' pour savoir où il en est.'}</p>${button('Reprendre ce brouillon','takeover:'+x.id,'secondary')}`).join('')}<div class="actions">${button('Annuler','cancelDuplicate','secondary')}</div></section>`:''}${d.conflicts?.length?`<div class="warning">${d.conflicts.length} conflit(s) à résoudre. ${button('Comparer les valeurs','conflicts','secondary')}</div>`:''}${d.server?.state==='final'?'<p class="readonly">Dossier clôturé : consultation du récapitulatif, des photos et du PDF.</p>':''}<nav class="steps">${['Véhicule','Compteur','Extérieur','Intérieur','Récapitulatif'].map((s,i)=>(d.server?.state==='final'||d.edition!==(Auth.current()?.edition||VEHICLES_CONFIG.edition))&&i!==4?'':button((i+1)+'. '+s,'step:'+(i+1),step===i+1?'active':'')).join('')}</nav><section id="panel" class="card compact-form"></section>`;const panel=document.querySelector('#panel');
+ async function render(){await saveChain;if(!Auth.current()?.name){login();return;}const d=await get();if(!Auth.current()?.name){login();return;}if(!d||d.deleted||d.suspended)return home();mode='control';controlKind=d.kind;const readNote=consultation?'<p class="readonly">'+(inspection?.offline?'Lecture seule · dernière version reçue sur cet appareil.':'Lecture seule · version du serveur.')+(inspection?.hasPending?' Des modifications locales restent sur cet appareil.':'')+'</p>':'';const ro=readonly(d)||d.edition!==(Auth.current()?.edition||VEHICLES_CONFIG.edition);if(d.server?.state==='final'||d.edition!==(Auth.current()?.edition||VEHICLES_CONFIG.edition))step=5;const v=d.data.vehicle;if(d.localState==='final'||d.server?.state==='final'){app.innerHTML=`<h1>${esc(v.plate)}</h1>${readNote}<p><span class="badge">Clôturé</span> · ${esc(v.brand+' '+v.model)} · ${Service.sandbox()?'Essai':d.dirty?'Synchronisation en attente':'Synchronisé'}</p><section id="panel" class="card"><div class="actions closed-actions">${!Service.sandbox()?button('Voir le PDF','pdf'):''}${button('Voir les avenants','amendments','secondary')}${!Service.sandbox()&&Auth.current()?.role==='admin'&&d.kind==='pickup'&&!d.server?.archived?button('Créer un avenant','amendment','secondary'):''}${button('Nouveau contrôle','new:pickup','secondary')}${returnButton()}</div></section>`;const closed=document.createElement('section');const info=document.createElement('p');info.textContent=[kindName(d.kind),v.type,v.color,d.data.mileage!=null?d.data.mileage+' km':'',d.data.fuel?'Carburant · '+d.data.fuel:'',d.data.remarks].filter(Boolean).join(' · ');closed.append(info);closed.className='card';document.querySelector('#panel').append(closed);if(d.server?.state!=='final')closed.textContent='Contrôle terminé sur cet appareil. Synchronisation et PDF en attente de confirmation.';else{const videoBox=document.createElement('section');closed.append(videoBox);Videos.mount(videoBox,d.id,fail);}status(consultation?'Consultation en lecture seule':Sync.pending(d)?'Synchronisation en attente':'Données locales enregistrées');return;}app.innerHTML=`<div class="between"><div><span class="eyebrow">${kindName(d.kind)} · ${esc(d.edition)}</span><h1>${esc(v.plate)}</h1><p class="muted">${esc(v.brand+' '+v.model)} · ${esc(v.type)}</p></div>${returnButton()}</div>${readNote}${d.kind==='return'&&!d.server?.initialId&&!d.initialLoaded?'<div class="warning">Retour sans état des lieux initial disponible.</div>':''}${!consultation?`<p class="error" data-sync-current="${esc(d.id)}" ${d.error?'':'hidden'}><span>${esc(d.error)}</span> ${button('Réessayer','sync','secondary')}</p>`:''}${d.duplicates?`<section class="warning"><h2>Un contrôle est déjà ouvert</h2>${d.duplicates.map(x=>`<p><strong>${esc(x.plate)} — ${esc(x.controller)}</strong><br>Dernière activité : ${date(x.updatedAt)}</p><progress value="${x.progress}" max="100"></progress><p>${x.controller===Auth.current()?.name?'Tu as déjà un contrôle en cours. Reprends-le pour continuer.':'Avant de continuer, va voir '+esc(x.controller)+' pour savoir où il en est.'}</p>${button('Reprendre ce brouillon','takeover:'+x.id,'secondary')}`).join('')}<div class="actions">${button('Annuler','cancelDuplicate','secondary')}</div></section>`:''}${d.conflicts?.length?`<div class="warning">${d.conflicts.length} conflit(s) à résoudre. ${button('Comparer les valeurs','conflicts','secondary')}</div>`:''}${d.server?.state==='final'?'<p class="readonly">Dossier clôturé : consultation du récapitulatif, des photos et du PDF.</p>':''}<nav class="steps">${['Véhicule','Compteur','Extérieur','Intérieur','Récapitulatif'].map((s,i)=>(d.server?.state==='final'||d.edition!==(Auth.current()?.edition||VEHICLES_CONFIG.edition))&&i!==4?'':button((i+1)+'. '+s,'step:'+(i+1),step===i+1?'active':'')).join('')}</nav><section id="panel" class="card compact-form"></section>`;const panel=document.querySelector('#panel');
  if(step===1){panel.innerHTML=`<h2>Le véhicule</h2><p class="readonly">Immatriculation : <strong>${esc(v.plate)}</strong></p><div class="split">${field('vehicle.brand','Marque',v.brand)}${field('vehicle.model','Modèle',v.model)}${field('vehicle.color','Couleur',v.color)}${select('vehicle.type','Type de véhicule',Model.types,v.type)}</div><div data-photo-slot="generalPhoto"></div><div class="actions navigation-actions">${fromDossiers&&Auth.current()?.role==='admin'?dossierBack():button('Retour','home','quiet')}${button('Continuer','step:2')}</div>`;await photoSlot(panel.querySelector('[data-photo-slot]'),d,'generalPhoto',ro);}
  if(step===2){panel.innerHTML=`<h2>Compteur et carburant</h2><div class="measurement-grid"><section>${field('mileage','Kilométrage',d.data.mileage??'','number')}<div data-photo-slot="meterPhoto"></div></section><section>${select('fuel','Niveau de carburant',['',...Model.fuels],d.data.fuel)}<div data-photo-slot="fuelPhoto"></div></section></div><div class="actions navigation-actions">${button('Retour','step:1','quiet')}${button('Continuer','step:3')}</div>`;for(const slot of panel.querySelectorAll('[data-photo-slot]'))await photoSlot(slot,d,slot.dataset.photoSlot,ro);}
  if(step===3||step===4){const views=step===4?['interieur']:Model.views.slice(0,4);if(!views.includes(view))view=views[0];const damages=Object.values(d.data.damages).filter(x=>x.view===view);panel.innerHTML=`<h2>${step===4?'État intérieur':'État extérieur · '+viewLabel(view)} <span class="required">*</span></h2><p class="muted">Touche le plan à l'endroit du dommage pour le déclarer, tu peux ensuite déplacer la croix si besoin.</p>${d.kind==='return'?'<p>Croix noire = ancien dommage. Croix rouge = nouveau dommage.</p>':''}<div id="map" class="map"></div><div class="actions zoom-actions">${button('−','zoom:-1','quiet')}${button('+','zoom:1','quiet')}${button('Recentrer','zoom:0','quiet')}</div><div>${damages.map(x=>damageCard(x)).join('')}</div><div class="actions navigation-actions">${button('Retour',step===4?'step:3':views.indexOf(view)>0?'view:'+views[views.indexOf(view)-1]:'step:2','quiet')}${button(returnToSummary?'Valider et revenir au récapitulatif':'Continuer','nextView')}</div>`;mapHandle=Maps.bind(document.querySelector('#map'),d.data,view,(id,p)=>damage(id,p).catch(fail),async(id,p)=>mutate(x=>{Object.assign(x.data.damages[id],p);x.data.views[view]=false}),ro);}
@@ -243,7 +276,7 @@
  if(action==='toggleCode'){const input=document.querySelector('#access-code');input.type=input.type==='password'?'text':'password';b.setAttribute('aria-pressed',String(input.type==='text'));}
  else if(action==='newPhoto'){const y=scrollY,form=document.querySelector('#create');if(form.dataset.generalPhoto&&!await confirmDialog('Remplacer la photo générale ?'))return;const id=await Photos.capture(form.dataset.id);if(id){const replaced=form.dataset.generalPhoto;form.dataset.generalPhoto=id;await Photos.discardLocal([replaced]);const box=document.querySelector('#new-general-photo');box.innerHTML='';const image=new Image();image.src=await Photos.data(id);image.className='general-preview';image.alt='Photo générale';box.append(image);prior='📷 Modifier la photo';b.textContent=prior;}scrollTo(0,y);}
 
- else if(action==='video'){current=null;mode='video';await Videos.choose({app,home,fail,confirm:confirmDialog,message:messageDialog});}
+ else if(action==='video')await chooseVideo();
  else if(action==='cancelStart')await cancelStart();
  else if(action==='home')await home();
  else if(action==='admin')await admin();
@@ -251,6 +284,7 @@
  else if(action==='missingReturn')await newControl('return');
  else if(action==='list')await list();
  else if(action==='archives')await list(null,true);
+ else if(action==='refreshList')await list(listEdition,archiveList);
  else if(['referentTakeover','inspect','listAmend','shareRecord','unlock','removeRecord'].includes(action))await referentAction(action,arg);
  else if(action==='backSummary'){returnToSummary=false;step=5;await render();}
  else if(action==='edition')await list(arg);
@@ -287,8 +321,94 @@
  else if(action==='restore'){if(Service.sandbox())throw Error('Les données de production sont isolées du bac à sable');const input=document.createElement('input');input.type='file';input.accept='application/json,.json';input.onchange=async()=>{try{const file=input.files[0];if(!file)return;const backup=JSON.parse(await file.text());if(backup.format!=='bg-vehicles-local-v1'||!Array.isArray(backup.drafts)||!Array.isArray(backup.photos))throw Error('Format de sauvegarde invalide');if(!await confirmDialog('Restaurer les dossiers absents ? Aucun dossier déjà présent ne sera écrasé.'))return;for(const p of backup.photos){if(typeof p.id!=='string'||!/^data:image\/jpeg;base64,/.test(p.data||''))throw Error('Photo de sauvegarde invalide');if(!await Storage.get('photos',p.id))await Storage.put('photos',p);}for(const d of backup.drafts){if(!d.id||!d.data?.vehicle||!['pickup','return'].includes(d.kind))throw Error('Dossier de sauvegarde invalide');if(!await Storage.get('drafts',d.id))await Storage.put('drafts',d);}toast('Sauvegarde restaurée sans écrasement');await home();}catch(e){fail(e)}};input.click();}
  else if(action==='backup'){if(Service.sandbox())throw Error('Aucun export d’essai en bac à sable');const authorizedPhotos=new Set((await Storage.all('drafts')).filter(d=>Auth.allows(d)).flatMap(d=>Model.photos(d.data)));const data={format:'bg-vehicles-local-v1',at:new Date().toISOString(),drafts:(await Storage.all('drafts')).filter(d=>Auth.allows(d)),photos:(await Storage.all('photos')).filter(p=>authorizedPhotos.has(p.id))};const blob=new Blob([JSON.stringify(data)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='beauregard-sauvegarde-locale-'+new Date().toISOString().slice(0,10)+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  }catch(err){fail(err)}finally{operationBusy=false;if(slow)status();b.disabled=false;b.textContent=action==='toggleCode'?(document.querySelector('#access-code')?.type==='text'?'Masquer le code':'Afficher le code'):prior;b.removeAttribute('aria-busy');}});
- document.querySelector('#dossiers').onclick=()=>{if(!operationBusy&&!formBusy)admin().catch(fail)};
- document.querySelector('#brand').onclick=e=>{e.preventDefault();if(!operationBusy&&!formBusy)home().catch(fail)};document.querySelector('#account').onclick=async()=>{if(operationBusy||formBusy)return;if(Auth.current()?.name){if(await confirmDialog('Te déconnecter ? Les brouillons et photos restent sauvegardés sur cet appareil.')){await saveChain;await Auth.logout();status();login();}}else login()};
+ // Une seule navigation, avec des entrées adaptées au rôle confirmé par le serveur.
+ function updateTabs(){
+  const user=Auth.current();
+  if(!user?.name||['login','identity'].includes(mode)||app.querySelector('.video-capture')){
+    ReceptionUI.tabs(null);return;
+  }
+  const admin=user.role==='admin';
+  let active=admin?'device':'home';
+  if(mode==='list')active=archiveList?'archives':'list';
+  if(mode==='qr'||mode==='video')active=mode;
+  if(['control','new','returnSelection'].includes(mode)){
+    if(admin&&fromDossiers)active=archiveList?'archives':'list';
+    if(!admin)active=mode==='returnSelection'?'return':mode==='control'?controlKind:app.querySelector('#create')?.dataset.kind;
+  }
+  ReceptionUI.tabs(user.role,active);
+ }
+ new MutationObserver(updateTabs).observe(app,{childList:true});
+ async function leavePage(){
+  if(app.querySelector('.video-capture')){toast('Termine la vidéo ou utilise son bouton Retour.');return false;}
+  await saveChain;
+  if(localSaveError)throw Error('La dernière saisie n’a pas été sauvegardée. Réessaie avant de changer de page.');
+  if(app.querySelector('canvas[data-unsaved]')&&!await confirmDialog('Quitter la fiche et perdre la signature qui n’a pas encore été enregistrée ?'))return false;
+  const form=app.querySelector('#create');
+  if(form){
+    const photo=form.dataset.generalPhoto;
+    const changed=photo||[...form.querySelectorAll('input:not([type=hidden])')].some(i=>i.value.trim())||form.elements.type.selectedIndex>0;
+    if(changed&&!await confirmDialog('Abandonner la saisie de cette fiche'+(photo?' et sa photo':'')+' ?'))return false;
+    if(photo){await Photos.discardLocal([photo]);delete form.dataset.generalPhoto;}
+  }
+  if(mode==='list'){
+    const filter=listFilters.get(listEdition+':'+archiveList);
+    if(filter)filter.y=scrollY;
+  }
+  return true;
+ }
+ function chooseVideo(){
+  return Videos.choose({app,home,fail,confirm:confirmDialog,message:messageDialog,
+    start:async open=>{
+      if(operationBusy||formBusy)return;
+      operationBusy=true;
+      try{
+        if(!await leavePage())return;
+        current=null;inspection=null;mode='video';await open();
+      }finally{operationBusy=false;}
+    }
+  });
+ }
+ async function goTab(key){
+  if(operationBusy||formBusy||document.querySelector('dialog[open]'))return;
+  const user=Auth.current();
+  if(!user?.name){login();return;}
+  if(['list','archives','qr','device'].includes(key)&&user.role!=='admin')return;
+  if(key==='video')return chooseVideo();
+  if((mode==='new'&&app.querySelector('#create')?.dataset.kind===key)||
+     (mode==='returnSelection'&&key==='return'&&app.querySelector('#return-vehicle'))||
+     (mode==='control'&&controlKind===key))return;
+  operationBusy=true;
+  try{
+    if(!await leavePage()||Auth.current()!==user)return;
+    if(key==='list'||key==='archives'){await list(user.edition,key==='archives');return;}
+    if(key==='qr'){
+      current=null;inspection=null;mode='qr';consultation=false;
+      ReceptionUI.invitation(app);return;
+    }
+    if(key==='home'||key==='device'){await home();return;}
+    if(key==='pickup'||key==='return'){
+      fromDossiers=false;
+      if(key==='return')await returnSelection();else await newControl('pickup');
+      scrollTo(0,0);
+    }
+  }finally{operationBusy=false;updateTabs();}
+ }
+ document.querySelector('#reception-tabs').onclick=e=>{
+  const b=e.target.closest('button[data-tab]');
+  if(b)goTab(b.dataset.tab).catch(fail);
+ };
+ document.querySelector('#dossiers').onclick=()=>goTab('list').catch(fail);
+ document.querySelector('#brand').onclick=e=>{e.preventDefault();if(Auth.current()?.name)goTab('home').catch(fail);};
+ document.querySelector('#account').onclick=async()=>{
+  if(operationBusy||formBusy)return;
+  if(!Auth.current()?.name){login();return;}
+  operationBusy=true;
+  try{
+    if(await confirmDialog('Te déconnecter ? Les brouillons et photos restent sauvegardés sur cet appareil.')&&await leavePage()){
+      try{await Auth.logout();}finally{status();login();}
+    }
+  }catch(e){fail(e);}finally{operationBusy=false;}
+ };
  window.addEventListener('bg-mode-changed',()=>{current=null;document.querySelectorAll('dialog').forEach(x=>x.remove());clearTimeout(syncTimer);home().catch(fail);});
  window.addEventListener('bg-session-ended',()=>{login();status('Reconnecte-toi pour accéder aux dossiers');});setInterval(()=>{if(Auth.current()?.name&&navigator.onLine)Service.verify().catch(e=>status(e.message));},30000);
  Sync.onChange(message=>{status(message);if(message==='SESSION_EXPIRED'){Auth.invalidate();login();}});window.addEventListener('online',()=>{status();Sync.wake()});window.addEventListener('offline',()=>status('Tu peux continuer : les données restent sur cet appareil'));window.addEventListener('beforeunload',e=>{if(Sync.busy()){e.preventDefault();e.returnValue=''}});
@@ -312,7 +432,8 @@
        leaving=true;
        try{
          await saveChain;
-         if((localSaveError||document.querySelector('#create')||Service.sandbox()&&((await Storage.all('drafts')).length||Sandbox.modified()))&&!await confirmDialog('Quitter Réception véhicules ? Les données non enregistrées et les essais seront perdus.'))return;
+         if(app.querySelector('.video-capture')){toast('Termine la vidéo ou utilise son bouton Retour.');return;}
+         if((localSaveError||document.querySelector('#create,canvas[data-unsaved]')||Service.sandbox()&&((await Storage.all('drafts')).length||Sandbox.modified()))&&!await confirmDialog('Quitter Réception véhicules ? Les données non enregistrées et les essais seront perdus.'))return;
          const refresh=!!Service.current()?.production&&RunnerLink.changed();
          if(!RunnerLink.trial&&Auth.current())Auth.logout().catch(()=>{});
          RunnerLink.post('closed',{refresh});
@@ -328,7 +449,7 @@
  const actions='button,a.button';
  function tidy(){
   document.querySelectorAll(actions).forEach(b=>{
-   if(b.closest('.steps')||b.classList.contains('marker')||b.classList.contains('damage-link'))return;
+   if(b.closest('.steps,#reception-tabs,.qr-page,.qr-dialog,#volunteer-login')||b.classList.contains('marker')||b.classList.contains('damage-link'))return;
    const t=(b.getAttribute('aria-label')||b.textContent).trim().replace(/^[^A-Za-zÀ-ÿ]+/,'');
    let tone=/^(Supprimer|Retirer)/i.test(t)?'delete':/^(Modifier|Corriger|Compléter|Recommencer|Effacer|Reprendre)/i.test(t)?'edit':/^(Retour|Revenir|Précédent|Annuler|Fermer|Accueil)/i.test(t)?'back':/^(Prendre photo|Ajouter.*photo|Photo justificative)/i.test(t)?'photo':/^(Faire vidéo)/i.test(t)?'video':/^(Dossier|Voir|Consulter|Afficher|Agrandir|Télécharger|Archives|Historique)/i.test(t)?'view':/^(Valider|Enregistrer|Confirmer|Continuer|Créer|Terminer|Ajouter|Restituer)/i.test(t)?'next':null;
    if(b.dataset.action==='new:pickup')tone='next';if(b.dataset.action==='new:return')tone='return';
