@@ -606,7 +606,7 @@ header a small { color:#38534d; }
   border-radius:10px 10px 10px 0;
   color:var(--ink);
   letter-spacing:0;
-  background-image:url("https://runner-fb.github.io/planning-pwa/assets/beauregard-2027.jpg");
+  background-image:url("https://runner-fb.github.io/planning-pwa/assets/beauregard-2027.jpg"),url("./assets/icon.svg");
   background-position:center;
   background-size:cover;
   background-repeat:no-repeat;
@@ -719,3 +719,80 @@ body.runner-embedded #app{padding:12px 14px 32px;width:100%;max-width:760px;marg
 .reception-record button:only-child{grid-column:1/-1}
 .reception-settings{margin:14px 0}
 #app :is(button,input,select,summary):focus-visible{outline:3px solid #006e56;outline-offset:2px}
+
+/* Même barre tactile que Runner, réservée aux pages déjà connectées. */
+:root{--tab-height:calc(70px + env(safe-area-inset-bottom,0px))}
+body.has-tabs{padding-bottom:var(--tab-height)}
+body.has-tabs #toast{bottom:calc(var(--tab-height) + 10px);width:max-content}
+body.has-tabs :is(input,textarea,select,button,a,summary){scroll-margin-bottom:calc(var(--tab-height) + 12px)}
+body.has-tabs>footer{display:none}
+#reception-tabs{
+  position:fixed;inset:auto 0 0;z-index:40;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);
+  gap:3px;padding:7px max(5px,calc((100vw - 760px)/2)) calc(7px + env(safe-area-inset-bottom,0px));
+  background:white;border-top:2px solid var(--ink);box-shadow:0 -4px 20px #1117160a
+}
+#reception-tabs button{
+  display:grid;place-items:center;align-content:center;gap:3px;min-height:52px;min-width:0;
+  background:transparent;border:0;border-radius:10px;padding:4px 0;color:#425853;
+  font:700 clamp(10px,2.95vw,12px)/1.15 system-ui,sans-serif;letter-spacing:0;white-space:nowrap;box-shadow:none
+}
+#reception-tabs button[aria-current=page]{background:var(--runner-green);color:var(--ink)}
+#reception-tabs button:focus-visible{outline:3px solid #006e56;outline-offset:-3px}
+#reception-tabs button:active{background:#a5f5f1}
+#reception-tabs button:disabled{opacity:.55}
+#reception-tabs[data-role=controller] button{font-size:clamp(10px,3.05vw,12px)}
+.reception-hub .dossier-title{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px;gap:5px}
+.reception-hub .dossier-title h1{margin:0;font-size:clamp(1.13rem,5.25vw,1.8rem)}
+.reception-hub .dossier-title button{font-size:.82rem;padding:7px 10px}
+.reception-hub .reception-pair{margin-bottom:13px}
+#account{overflow-wrap:anywhere;min-width:0;max-width:48%;max-height:62px;overflow:auto;line-height:1.2}
+body.volunteer-entry>header{height:auto;min-height:68px;gap:8px;padding:10px max(14px,calc((100vw - 760px)/2))}
+body.volunteer-entry #brand{flex-shrink:0;gap:8px;font-size:13px}
+body.volunteer-entry #brand small{font-size:10px}
+body.volunteer-entry .brand-mark{height:40px;width:40px}
+body.volunteer-entry #account{max-width:42%}
+body.volunteer-entry #app{max-width:795px}
+body.asking-controller :is(#account,#service-mode,#connection,footer){display:none}
+.volunteer-start,.qr-page{max-width:460px;margin:0 auto 20px}
+.volunteer-start{padding:10px 0}
+.volunteer-start h1,.qr-page h1{font-size:clamp(1.48rem,6.1vw,1.95rem);line-height:1.14;margin:12px 0 8px;letter-spacing:-.03em}
+.volunteer-start>p,.qr-page>p,.qr-panel p{font-size:.97rem;color:#354e49;line-height:1.42;margin:6px 0 14px}
+.role-name{display:inline-flex;align-items:center;gap:7px;font-size:.81rem;font-weight:800;background:#c6f8e6;border-radius:8px;padding:5px 10px}
+.role-name svg{width:18px;height:18px}
+.controller-form.card{display:grid;gap:17px;margin-top:18px;padding:clamp(15px,4vw,25px)}
+.controller-form label{margin:0;display:block;font-weight:750;font-size:.94rem}
+.controller-form input{height:48px;font-size:16px;margin:5px 0 0;padding:10px 12px}
+.controller-form [aria-invalid=true]{border-color:#a3233b}
+.controller-form small{margin-top:7px;line-height:1.4;font-size:.82rem;letter-spacing:0}
+.controller-password{position:relative}
+.controller-password input{padding-right:94px}
+.controller-password #controller-toggle{position:absolute;right:4px;top:8px;background:#e4faf3;color:#144439;font-size:.84rem;min-height:42px;padding:5px 10px;border:0}
+.controller-form .controller-error{background:#fff0eb;padding:10px;font-size:.95rem;color:#86233b;border-radius:9px;margin:0}
+.controller-form .controller-submit,.qr-options>*{border:2px solid var(--ink);display:flex;align-items:center;justify-content:center;gap:8px;font-weight:800}
+.controller-form .controller-submit{width:100%;margin:1px 0 0;background:var(--runner-green);color:var(--ink);min-height:52px;font-size:1rem}
+.controller-submit svg{flex-shrink:0}
+.qr-page{text-align:center}
+.qr-page h1{margin-top:5px}
+.qr-page .qr-panel{padding:10px 14px 15px}
+.present-qr{width:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;background:white;color:#193b32;border:none;padding:0}
+.present-qr span{display:inline-flex;align-items:center;gap:6px;font-size:.88rem;color:#155941;font-weight:750}
+.present-qr svg,.qr-options svg{width:19px;height:19px;flex-shrink:0}
+.volunteer-qr{display:block;width:min(100%,min(300px,38vh));height:auto;aspect-ratio:1;object-fit:contain;image-rendering:pixelated}
+.qr-panel p{margin:12px 0 6px;font-size:.92rem}
+.qr-panel small{font-size:.82rem;line-height:1.4;letter-spacing:0}
+.qr-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.qr-options>*{padding:10px 3px;min-width:0;min-height:46px;font-size:clamp(.77rem,3.65vw,.95rem);line-height:1.2}
+.qr-message:empty{display:none}
+.download-qr{display:inline-block;color:#155941;font-weight:650;font-size:.94rem;padding:12px 4px}
+.qr-dialog{width:min(96vw,800px);max-width:96vw;max-height:96dvh;padding:12px;overflow:auto;text-align:center;background:white}
+.qr-dialog::backdrop{background:#071d19ed}
+.qr-dialog .volunteer-qr{width:min(100%,calc(92dvh - 128px));margin:0 auto}
+.qr-dialog h2{margin:6px auto}
+.qr-dialog button{min-width:145px;min-height:46px}
+@media(max-width:350px){
+  body.volunteer-entry #brand{font-size:11px;gap:5px}
+  body.volunteer-entry #brand small{font-size:9px}
+  body.volunteer-entry .brand-mark{height:34px;width:34px}
+  .controller-form.card{gap:12px}
+  .qr-options>*{gap:4px}
+}
