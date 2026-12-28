@@ -5,74 +5,53 @@ const VehicleAdmin=(()=>{
   const norm=x=>String(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
   const hour=x=>new Date(x).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
   const api=(task,data={})=>Transport.call('adminConsole',{task,edition:Auth.current()?.edition,...data});
-  const jump=(page,symbol,label,note)=>`<button type="button" class="va-jump" data-page="${page}">
-    <span class="va-symbol">${icon(symbol)}</span><span>${label}<small>${note}</small></span>${icon('enter')}</button>`;
   const button=(label,action,cls='secondary')=>`<button type="button" class="${cls}" data-action="${esc(action)}">${label}</button>`;
   function title(text,key){return `<div class="dossier-title"><h1>${text}</h1>
    <button type="button" class="quiet va-refresh" data-page="${key}" aria-label="Actualiser">${icon('refresh')}</button></div>`}
-  const actions=()=>`<div class="reception-pair">${button('Prise en charge','new:pickup','')}${button('Restitution','new:return')}</div>`;
-  const stats=(data,key)=>data.records.filter(r=>r.businessStatus===key).length;
-  function dashboard(service){
-    return `${title('Administration','admin')}
-      <div id="va-data" aria-live="polite"><p class="va-loading">Chargement du parc…</p></div>
-      <section class="va-links">
-        ${jump('fleet','fleet','Gérer les véhicules','Préparer le parc et débloquer une fiche')}
-        ${jump('access','access','Accès et mots de passe','Sessions, contrôleurs et codes')}
-      </section>
-      <h2 class="va-label">Faire un contrôle</h2>${actions()}
-      <div class="va-utils">
-        <button data-page="device">${icon('device')}Cet appareil</button>
-        <button data-page="video">${icon('video')}Vidéo</button>
-        <button data-page="archives">${icon('archives')}Archives</button>
-      </div>${service}`;
-  }
-  function metrics(box,data){
-    const count=stats(data,'Bloqué');
-    const tile=(n,state,label)=>`<button type="button" data-page="fleet" data-state="${state}"><b>${n}</b>${label}</button>`;
-    box.innerHTML=`<div class="va-totals" aria-label="État du parc">
-      ${tile(data.vehicles.length+data.records.length,'','Total')}
-      ${tile(stats(data,'En cours'),'En cours','En cours')}
-      ${tile(stats(data,'Réceptionné'),'Réceptionné','Reçus')}
-      ${tile(stats(data,'Rendu'),'Rendu','Rendus')}
-      </div>${count?`<button class="va-blocked" data-page="fleet" data-state="Bloqué">${icon('unlock')}<strong>${count} véhicule${count>1?'s':''} bloqué${count>1?'s':''}</strong>${icon('enter')}</button>`:''}`;
-  }
   function fleet(box,data,filter){
-    const options=['Prévu','Bloqué','En cours','Réceptionné','Rendu'];
     const entries=[...data.records,...data.vehicles.map(vehicle=>({data:{vehicle},businessStatus:'Prévu'}))];
     entries.sort((a,b)=>Number(b.businessStatus==='Bloqué')-Number(a.businessStatus==='Bloqué')||a.data.vehicle.plate.localeCompare(b.data.vehicle.plate,'fr'));
-    box.innerHTML=`<div class="reception-search"><label>Rechercher<input id="vehicle-search" type="search" placeholder="Plaque ou modèle" autocomplete="off"></label>
-      <label>État<select id="vehicle-status"><option value="">Tous</option>${options.map(x=>`<option>${x}</option>`).join('')}</select></label></div>
+    const count=status=>entries.filter(r=>!status||r.businessStatus===status).length;
+    const tile=(status,label)=>`<button type="button" data-state="${status}"><b>${count(status)}</b>${label}</button>`;
+    const blocked=count('Bloqué');
+    if(!blocked&&filter.state==='Bloqué')filter.state='';
+    box.innerHTML=`<div class="va-totals" role="group" aria-label="Filtrer le parc par état">
+      ${tile('','Tous')}${tile('Prévu','Prévus')}${tile('En cours','En cours')}${tile('Réceptionné','Reçus')}${tile('Rendu','Rendus')}
+      </div>${blocked?`<button type="button" class="va-blocked" data-state="Bloqué">${icon('unlock')}<strong>${blocked} véhicule${blocked>1?'s':''} bloqué${blocked>1?'s':''}</strong>${icon('enter')}</button>`:''}
+      <div class="va-toolbar"><input aria-label="Rechercher un véhicule" id="vehicle-search" type="search" placeholder="Plaque ou modèle" autocomplete="off">
+      ${button('+ Ajouter','editVehicle','va-add')}</div>
       <div id="vehicle-count" role="status"></div><div id="vehicle-results"></div>`;
-    const search=box.querySelector('#vehicle-search'),select=box.querySelector('select');
-    search.value=filter.query;select.value=filter.state;
+    const search=box.querySelector('#vehicle-search'),tiles=box.querySelectorAll('button[data-state]');
+    search.value=filter.query;
     const render=()=>{
-      filter.query=search.value;filter.state=select.value;
+      filter.query=search.value;
+      for(const b of tiles)b.setAttribute('aria-pressed',String(filter.state===b.dataset.state));
       const visible=entries.filter(r=>(!filter.state||r.businessStatus===filter.state)&&norm(Object.values(r.data.vehicle).join(' ')).includes(norm(filter.query)));
       box.querySelector('#vehicle-count').textContent=visible.length+' véhicule'+(visible.length>1?'s':'')+(visible.length===entries.length?'':' sur '+entries.length);
       box.querySelector('#vehicle-results').innerHTML=visible.map(r=>{
         const v=r.data.vehicle,blocked=r.businessStatus==='Bloqué';
         const act=(label,key,cls='secondary')=>button(label,key+':'+(r.id||v.plate),cls);
         const info=[v.brand,v.model,v.color,v.type].filter(Boolean).join(' · ');
-        return `<article class="card reception-record">
+        const detail=[r.updatedBy,r.updatedAt&&new Date(r.updatedAt).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})].filter(Boolean).join(' · ');
+        return `<article class="va-vehicle">
          <div class="between"><h2>${esc(v.plate)}</h2><strong class="rec-status ${blocked?'blocked':''}">${esc(r.businessStatus)}</strong></div>
          <p>${esc(info)}</p>
-         <small>${r.id?(r.kind==='pickup'?'Prise en charge':'Restitution')+(r.updatedBy?' · '+esc(r.updatedBy):''):'En attente de prise en charge'}</small>
-         <div class="reception-pair">
-         ${r.id?`${r.canUnlock?act('Débloquer','unlock','va-warn'):''}${r.state==='draft'?act('Reprendre','referentTakeover',blocked?'secondary':''):''}${r.businessStatus==='Réceptionné'?act('Restituer','return',''):''}${act('Consulter','inspect')}`:
-         `${act('Prise en charge','plannedPickup','')}${act('Modifier','editVehicle')}`}</div>
-         ${r.id?'':`<details><summary>Autres actions</summary>${act('Retirer du parc','removeVehicle','quiet')}</details>`}
+         ${detail?`<small>${esc(detail)}</small>`:''}
+         ${r.canUnlock?act('Débloquer','unlock','va-warn'):''}
+         ${r.id?'':`<div class="reception-pair">${act('Modifier','editVehicle')}${act('Retirer du parc','removeVehicle','secondary va-remove')}</div>`}
         </article>`;
-      }).join('')||(entries.length?'<p>Aucun véhicule pour ce filtre.</p><button class="quiet" id="va-clear">Voir tout le parc</button>':'<p class="va-note">Le parc est vide. Ajoute un véhicule prévu ou démarre une prise en charge.</p>');
-      const clear=box.querySelector('#va-clear');if(clear)clear.onclick=()=>{search.value='';select.value='';render()};
+      }).join('')||(entries.length||filter.query||filter.state?'<p>Aucun véhicule pour ce filtre.</p><button class="quiet" id="va-clear">Voir tout le parc</button>':'<p class="va-loading">Le parc est vide. Utilise « + Ajouter » pour préparer un véhicule.</p>');
+      const clear=box.querySelector('#va-clear');if(clear)clear.onclick=()=>{search.value='';filter.state='';render()};
     };
-    search.oninput=select.onchange=render;render();
+    for(const b of tiles)b.onclick=()=>{filter.state=filter.state===b.dataset.state?'':b.dataset.state;render()};
+    search.oninput=render;render();
   }
   function access(box,data){
     const names=(label,list)=>`<details class="va-directory"><summary>${label} (${list.length})</summary><ul>${list.map(n=>`<li>${esc(n)}</li>`).join('')||'<li>Aucun nom enregistré</li>'}</ul></details>`;
     box.innerHTML=`<section class="card va-section">
       <div class="between"><h2>Accès bénévoles</h2><strong class="rec-status ${data.paused?'blocked':''}">${data.paused?'Suspendus':'Ouverts'}</strong></div>
-      <p>${data.paused?'Les contrôleurs ne peuvent plus se connecter.':'Le QR permanent ouvre le formulaire. Communique le code à part.'}</p>
-      <div class="reception-pair"><button data-page="qr">Présenter le QR</button>${button(data.paused?'Rétablir les accès':'Suspendre les accès','pauseAccess')}</div>
+      <p>${data.paused?'Les contrôleurs ne peuvent plus se connecter.':'Les contrôleurs peuvent se connecter avec le code de l’équipe.'}</p>
+      <div class="reception-pair">${button(data.paused?'Rétablir les accès':'Suspendre les accès','pauseAccess')}</div>
     </section>
     <section class="card va-section">
      <h2>Mots de passe</h2>
@@ -96,23 +75,24 @@ const VehicleAdmin=(()=>{
     current=null;
     if(state!==undefined){filter.query='';filter.state=state}
     const user=Auth.current();
-    app.innerHTML=`<section class="reception-hub va-page">${key==='admin'?dashboard(service):`${title(key==='access'?'Accès et codes':'Véhicules',key)}
-      ${key==='access'?(Service.sandbox()?'<p class="va-note">Essai en mémoire. Utilise uniquement des codes fictifs.</p>':''):button('Ajouter un véhicule','editVehicle','va-add')}
-      <div id="va-data"><p class="va-loading" role="status">Chargement…</p></div>`}</section>`;
+    const security=key==='access';
+    app.innerHTML=`<section class="reception-hub va-page">${title(security?'Accès et codes':'Parc véhicules',key)}
+      ${security?`<button type="button" class="va-invite" data-page="qr">${icon('qr')}Présenter le QR bénévole${icon('enter')}</button>
+      ${Service.sandbox()?'<p class="va-note">Essai en mémoire. Utilise uniquement des codes fictifs.</p>':''}`:''}
+      <div id="va-data"><p class="va-loading" role="status">Chargement…</p></div>
+      ${security?'':service}</section>`;
     scrollTo(0,0);
     const box=app.querySelector('#va-data');
     try{
       const data=await api(key==='access'?'access':'fleet');
       if(!box.isConnected||Auth.current()!==user)return;
       current={key,data,user};
-      if(key==='admin')metrics(box,data);
-      else if(key==='fleet')fleet(box,data,filter);
+      if(key==='fleet')fleet(box,data,filter);
       else access(box,data);
     }catch(error){
       if(!box.isConnected)return;
       if(error.message==='SESSION_EXPIRED')return fail(error);
-      box.innerHTML=`<p class="va-note" role="alert">${navigator.onLine?'Chargement impossible. Actualise la page.':'Hors connexion. Les fiches de cet appareil restent disponibles.'}</p>`;
-      if(key==='fleet')app.querySelector('.va-add').disabled=true;
+      box.innerHTML=`<p class="va-note" role="alert">${navigator.onLine?'Chargement impossible. Actualise la page.':'Hors connexion. Retrouve les fiches de cet appareil dans Contrôles et Dossiers.'}</p>`;
     }
   }
   function modal(title,content,label,save){
@@ -139,7 +119,7 @@ const VehicleAdmin=(()=>{
     dlg.showModal();
   }
   const findVehicle=plate=>current?.data.vehicles.find(v=>v.plate===plate);
-  async function action(name,arg,{confirm,refresh,pickup,toast}){
+  async function action(name,arg,{confirm,refresh,toast}){
     if(!current||current.user!==Auth.current()||Auth.current()?.role!=='admin')throw Error('Actualise la page.');
     const {key,data}=current;
     const result=async(task,options,label)=>{
@@ -151,7 +131,6 @@ const VehicleAdmin=(()=>{
     if(key==='fleet'){
       const v=arg?findVehicle(arg):{};
       if(!v)throw Error('Actualise le parc.');
-      if(name==='plannedPickup')return pickup(v);
       if(name==='removeVehicle'){
         if(await confirm('Retirer '+arg+' des véhicules prévus ? Les dossiers sont conservés.'))await result('removeVehicle',{previous:arg,revision:data.revision},'Véhicule retiré.');
         return;
