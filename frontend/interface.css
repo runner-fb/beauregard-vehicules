@@ -1,0 +1,156 @@
+/* Réception véhicules · édition 2027. Aucun style sur les plans ou les signatures. */
+:root { --runner-green:var(--fb-mint); --green:var(--fb-ink); background:#efffff; color:var(--fb-ink); }
+body { min-height:100vh; min-height:100dvh; }
+body > header #brand, body.volunteer-entry > header #brand {
+  font:800 clamp(16px,4.65vw,24px)/1.08 var(--fb-title);
+  color:var(--fb-ink);
+  letter-spacing:0;
+}
+body > header #brand small, body.volunteer-entry > header #brand small {
+  font:800 clamp(10px,3vw,14px)/1.25 var(--fb-title);
+  letter-spacing:.04em;
+  color:var(--fb-ink);
+}
+#brand .brand-mark {
+  width:clamp(38px,12vw,60px);
+  height:auto;
+  aspect-ratio:1;
+  border:1px solid var(--fb-ink);
+  border-radius:var(--fb-corner);
+}
+body > header :is(#account,#dossiers) {
+  color:var(--fb-ink);
+  background:white;
+  border:1px solid var(--fb-ink);
+  font-weight:700;
+  letter-spacing:0;
+  border-radius:var(--fb-corner);
+}
+#connection { color:var(--fb-ink); background:#e9ffff; }
+#service-mode { color:var(--fb-ink); font-weight:800; letter-spacing:.015em; }
+footer { color:var(--fb-sub); font-weight:700; letter-spacing:.12em; }
+@media (max-width:380px) {
+  body > header #brand { gap:5px; font-size:15px; }
+  body > header #brand small { font-size:10px; }
+  body > header :is(#account,#dossiers) { font-size:12px; padding-inline:6px; }
+}
+
+/* Entrées directe, QR bénévole et identification. */
+body:has(#login), body.asking-controller {
+  background:linear-gradient(180deg,#efffff, #fff 64%,#ffe4f2);
+}
+body:has(#login) #app { max-width:552px; }
+#app > h1, .volunteer-start h1, .qr-page h1, .reception-hub .dossier-title h1 {
+  font-family:var(--fb-title);
+  line-height:1.08;
+  letter-spacing:-.014em;
+  color:var(--fb-ink);
+  padding:5px 9px;
+  background:linear-gradient(100deg,var(--fb-pink), transparent min(100%,520px));
+  overflow-wrap:anywhere;
+}
+#app > h1 { font-size:clamp(27px,7vw,39px); }
+.volunteer-start h1, .qr-page h1 { font-size:clamp(26px,7.3vw,36px); }
+#app > .eyebrow { display:inline-block; }
+#app > .eyebrow, .volunteer-start .role-name {
+  color:var(--fb-ink);
+  background:var(--fb-lemon);
+  padding:6px 10px;
+  border-radius:3px;
+  text-transform:uppercase;
+  font:800 .95rem/1.2 var(--fb-title);
+  letter-spacing:.035em;
+}
+.volunteer-start > p, .qr-page > p, .qr-panel p, .controller-form small { color:var(--fb-sub); }
+#login.card, #volunteer-login.card, #identity.card {
+  padding:clamp(17px,5vw,25px);
+  border-color:var(--fb-ink);
+  box-shadow:4px 4px var(--fb-ink);
+}
+.controller-password #controller-toggle { background:#e2ffff; color:var(--fb-ink); }
+.controller-form .controller-submit, #login .actions button[data-tone=next] {
+  background:var(--fb-ink);
+  color:var(--fb-lemon);
+  font:800 clamp(15px,4.45vw,18px)/1.12 var(--fb-title);
+  text-transform:uppercase;
+}
+.reception-hub .dossier-title h1 {
+  flex:1;
+  font-size:clamp(23px,6.6vw,32px);
+  background:linear-gradient(92deg,var(--fb-pink),transparent min(96%,360px));
+}
+.reception-hub .dossier-title .va-refresh { color:var(--fb-ink); border-color:var(--fb-line); }
+.va-page .va-ref { color:var(--fb-sub); }
+.va-page .va-label { color:var(--fb-ink); font-size:1.24rem; }
+.reception-hub h2, .va-section h2, .va-modal h2 {
+  font-family:var(--fb-title);
+  letter-spacing:0;
+  font-weight:800;
+  font-size:1.26rem;
+}
+
+/* Parc et entrées d'état des lieux. Alertes et suppressions restent distinctes. */
+body .reception-hub :is(button,.card,.va-totals,.va-docs,.rec-status), #vehicle-results, .va-modal,
+.va-page .va-docs button, .va-page .va-totals button { border-radius:var(--fb-corner); }
+.va-totals, .va-page .va-invite { background:var(--fb-ink); }
+.va-page .va-totals button { color:#fff; }
+.va-page .va-totals button b { font:800 1.65rem/1 var(--fb-title); }
+.va-page .va-totals button[aria-pressed=true] { background:var(--fb-lemon); color:var(--fb-ink); }
+.va-page .va-invite svg:first-child { color:var(--fb-cyan); }
+.va-docs { background:#eeeeF5; }
+.va-page .va-docs button { color:var(--fb-ink); }
+.va-page .va-docs button[aria-pressed=true] { color:var(--fb-lemon); background:var(--fb-ink); }
+#vehicle-results { box-shadow:0 0 0 1px var(--fb-line),var(--fb-shadow); }
+.va-vehicle + .va-vehicle, .va-planned, .va-session, .va-directory { border-color:var(--fb-line); }
+.va-vehicle p,.va-task p,.va-vehicle small,.va-task small,.reception-record p,.reception-record small,
+.reception-record summary,.reception-settings summary,.va-section p,.va-section small { color:var(--fb-sub); }
+.va-page .va-start button {
+  color:var(--fb-ink);
+  background:linear-gradient(#c0ffe1,var(--fb-mint));
+  border:1px solid #68c99f;
+  font:800 clamp(.89rem,4vw,1.14rem)/1.08 var(--fb-title);
+  text-transform:uppercase;
+  padding-inline:2px;
+}
+.va-page .va-start button:nth-child(2) { color:var(--fb-ink); background:linear-gradient(#ffeef7,var(--fb-pink)); border-color:#e4a6c9; }
+.va-page .va-start button:nth-child(3) { color:var(--fb-ink); background:var(--fb-header); border-color:#80cdcf; }
+.va-page .reception-pair button:not(.secondary,.quiet,.va-remove,.danger,[data-tone=delete],[data-action^=remove]),
+.va-page .va-add, .va-modal button[type=submit]:not(.danger,[data-tone=delete]) {
+  color:#fff;
+  background:var(--fb-ink);
+  border-color:var(--fb-ink);
+}
+.va-page .reception-pair button.secondary:not(.va-remove), .va-page .va-codes button,
+.va-modal button.secondary, .qr-page .qr-back {
+  color:var(--fb-ink);
+  background:#fff;
+  border-color:#85859a;
+}
+.va-person .reception-pair button[data-action^=remove] { background:#fff; color:#973546; border-color:#daa2ad; }
+.va-modal { border:1px solid var(--fb-ink); background:var(--fb-ribbon) top center/100% 5px no-repeat white; }
+.va-modal::backdrop { background:#000014a8; }
+.va-loading { background:#e4ffff; color:var(--fb-ink); }
+body .steps button { border-radius:3px; color:var(--fb-ink); background:#f0f0f6; }
+body .steps button.active { background:var(--fb-ink); color:var(--fb-lemon); }
+body :is(button,a.button)[data-tone=next] { background:var(--fb-ink); color:white; }
+body :is(button,a.button)[data-tone=view], body button[data-tone=photo] {
+  background:#d6ffff;
+  color:var(--fb-ink);
+  border-color:#7eb9c4;
+}
+body button[data-tone=back] { background:#f0f0f6; border-color:var(--fb-line); color:var(--fb-ink); }
+body button[data-tone=return] { background:var(--fb-pink); color:var(--fb-ink); border-color:#d397b7; }
+#app :is(button,summary,input,select,textarea):focus-visible { outline-color:#363699; }
+#create .split { column-gap:10px; }
+#create .split > label { min-width:0; overflow-wrap:anywhere; hyphens:auto; }
+@media (max-width:360px) {
+  #create .split > label { font-size:.875rem; }
+  #create .split :is(input,select) { font-size:1rem; padding-inline:8px; }
+}
+@media (max-width:309px) {
+  #create .split { grid-template-columns:minmax(0,1fr); }
+}
+@media (hover:hover) {
+  .va-page .va-start button:enabled:hover, .controller-form .controller-submit:enabled:hover,
+  #login .actions button:enabled:hover { box-shadow:inset 0 0 0 2px var(--fb-ink); filter:none; }
+}
