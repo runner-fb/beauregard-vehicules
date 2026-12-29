@@ -28,7 +28,7 @@ const Sync=(()=>{
  }
  async function finish(d){
   if(d.dirty||d.needsReopen)return false;
-  if(d.removedPhotos?.length&&d.server.state==='draft'){const id=d.removedPhotos[0];if(!Model.photos(d.data).includes(id)){await Transport.call('deletePhoto',{id,lease:d.server.lease});const photo=await Storage.get('photos',id);if(photo&&!photo.remote)await Storage.remove('photos',id);}await patch(d.id,f=>{f.removedPhotos=f.removedPhotos.filter(x=>x!==id);return f;});await clearIssue(d.id);return true;}
+  if(d.removedPhotos?.length&&d.server.state==='draft'){const id=d.removedPhotos[0];if(!Model.photos(d.data).includes(id)){if(Auth.current()?.role!=='referent')await Transport.call('deletePhoto',{id,lease:d.server.lease});const photo=await Storage.get('photos',id);if(photo&&!photo.remote)await Storage.remove('photos',id);}await patch(d.id,f=>{f.removedPhotos=f.removedPhotos.filter(x=>x!==id);return f;});await clearIssue(d.id);return true;}
   for(const [party,sig] of Object.entries(d.localSignatures||{})){if(d.server.signatures?.[party]?.op===sig.op)continue;const r=await Transport.call('sign',{id:d.id,lease:d.server.lease,revision:d.server.revision,party,...sig});await acknowledge(d.id,r,f=>{if(f.localSignatures?.[party]?.op!==sig.op)f.needsReopen=true;});return true;}
   if(d.pendingFinal&&d.server.state!=='final'){const r=await Transport.call('finalize',{id:d.id,lease:d.server.lease,revision:d.server.revision});await acknowledge(d.id,r,f=>{f.pendingFinal=false;f.localState='final';});return true;}
   return false;

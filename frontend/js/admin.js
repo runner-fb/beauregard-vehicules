@@ -64,7 +64,10 @@ const VehicleAdmin=(()=>{
      ${data.sessions.map(x=>`<div class="va-session"><div><strong>${esc(x.name)}</strong><small>Expire à ${hour(x.expires)}</small></div>${button('Déconnecter','endSession:'+x.ref,'quiet')}</div>`).join('')}
     </section>
     <section class="card va-section"><h2>Équipe</h2>
-     ${names('Référents autorisés',data.admins)}${names('Contrôleurs connus',data.controllers)}
+     ${names('Référents autorisés',data.admins)}${data.directory?`<details class="va-directory"><summary>Contrôleurs connus (${data.directory.length})</summary>
+       <p>Les changements concernent uniquement Véhicules. Les sessions du contrôleur seront fermées et ses anciens constats conservés.</p>
+       ${data.directory.map(p=>`<div class="va-person"><strong>${esc(p.name)}</strong><div class="reception-pair">${button('Modifier','renameController:'+p.ref)}${button('Supprimer','removeController:'+p.ref,'quiet')}</div></div>`).join('')||'<p>Aucun nom enregistré.</p>'}
+     </details>`:names('Contrôleurs connus',data.controllers)}
      <small>Les rôles sont gérés dans Runner. Les noms saisis lors des contrôles complètent la liste des contrôleurs.</small></section>`;
   }
   let current=null;
@@ -154,6 +157,22 @@ const VehicleAdmin=(()=>{
     if(name==='endSession'){
       const person=data.sessions.find(x=>x.ref===arg);
       if(person&&await confirm('Déconnecter '+person.name+' de la session sélectionnée ? Le code sera demandé à la prochaine connexion.'))await result('revoke',{ref:arg},'Session fermée.');
+    }else if(['renameController','removeController'].includes(name)){
+      const person=data.directory?.find(p=>p.ref===arg);
+      if(!person)throw Error('Actualise les accès.');
+      const {ref,version}=person;
+      if(name==='removeController'){
+        if(await confirm('Supprimer '+person.name+' du répertoire Véhicules et fermer ses sessions ? Les constats restent conservés. Le code commun permet une nouvelle inscription.'))
+          await result(name,{ref,version},'Contrôleur supprimé.');
+      }else{
+        modal('Modifier le contrôleur',`<p>Ses sessions seront fermées. Les constats signés et sa fiche Runner resteront inchangés.</p>
+          <label>Prénom<input name="first" required maxlength="60" value="${esc(person.first)}"></label>
+          <label>Nom<input name="last" required maxlength="60" value="${esc(person.last)}"></label>`,'Enregistrer',async(values,form,close)=>{
+          const first=values.first.trim(),last=values.last.trim();
+          if(!first||!last)throw Error('Complète le prénom et le nom.');
+          await result(name,{ref,version,first,last},'Contrôleur modifié.');close();
+        });
+      }
     }else if(name==='pauseAccess'){
       if(await confirm(data.paused?'Rétablir les connexions par code contrôleur ?':'Suspendre toutes les connexions bénévoles et fermer leurs sessions ? Les brouillons restent sur les appareils.'))await result('pause',{paused:!data.paused},data.paused?'Accès rétablis.':'Accès suspendus.');
     }else if(name==='editCode'&&['admin','controller'].includes(arg)){

@@ -1,6 +1,7 @@
 const RunnerLink=(()=>{
  const q=new URLSearchParams(location.search);
- const embedded=!location.pathname.endsWith('/benevole.html')&&q.get('runnerAdmin')==='1'&&q.get('embedded')==='1'&&window.parent!==window;
+ const referent=q.get('runnerReferent')==='1';
+ const embedded=!location.pathname.endsWith('/benevole.html')&&(referent||q.get('runnerAdmin')==='1')&&q.get('embedded')==='1'&&window.parent!==window;
  const trial=embedded&&q.get('trial')==='1';
  let changed=false;
  function post(type,props={}){if(embedded)window.parent.postMessage({...props,type,channel:'beauregard-54'},location.origin)}
@@ -21,7 +22,7 @@ const RunnerLink=(()=>{
    return result.data;
   }finally{clearTimeout(timeout)}
  }
- return {embedded,trial,post,request,changed:()=>changed};
+ return {embedded,referent,trial,post,request,changed:()=>changed};
 })();
 
 /* Beauregard Véhicules — GET/JSON pour les petites requêtes, pont HTML pour les charges importantes. */
@@ -104,7 +105,7 @@ const Auth=(()=>{
   }
   if(!RunnerLink.embedded&&!volunteer)session=stored();
   function token(){return current()?.token||''}
-  function current(){if(session&&(!['admin','controller'].includes(session.role)||!Number.isFinite(session.expires)||session.expires<=Date.now()))invalidate();return session}
+  function current(){if(session&&(!(RunnerLink.embedded?[RunnerLink.referent?'referent':'admin']:['admin','controller']).includes(session.role)||!Number.isFinite(session.expires)||session.expires<=Date.now()))invalidate();return session}
   function save(s){
     if(volunteer&&s.role!=='controller')throw Error('Utilise le code contrôleur pour cet accès bénévole.');
     session=s;
@@ -155,8 +156,8 @@ const Auth=(()=>{
   function allows(d){const s=current();return !!(s?.name&&d&&(s.role==='admin'||d.edition===s.edition&&(d.server?.owner||d.owner)===actor()));}
   async function enterRunner(ticket){
     if(!RunnerLink.embedded)throw Error('Ouvre Réception depuis Runner.');
-    const access=RunnerLink.trial?{name:'Camille Test',first:'Camille',last:'Test',actorId:'essai-runner',role:'admin',expires:Date.now()+21600000,edition:VEHICLES_CONFIG.edition,token:''}:await Transport.rawCall('enterFromRunner',{ticket});
-    if(access?.role!=='admin'||!access.name||!(access.expires>Date.now())||!RunnerLink.trial&&!access.token)throw Error('SESSION_EXPIRED');
+    const access=RunnerLink.trial?{name:'Camille Test',first:'Camille',last:'Test',actorId:'essai-runner',role:RunnerLink.referent?'referent':'admin',expires:Date.now()+21600000,edition:VEHICLES_CONFIG.edition,token:''}:await Transport.rawCall('enterFromRunner',{ticket});
+    if(access?.role!==(RunnerLink.referent?'referent':'admin')||!access.name||!(access.expires>Date.now())||!RunnerLink.trial&&!access.token)throw Error('SESSION_EXPIRED');
     save(access);
   }
   return {volunteer,knownDevice,volunteerLogin,enterRunner,token,current,login,identity,logout,invalidate,allows,actor};

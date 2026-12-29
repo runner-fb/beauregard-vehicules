@@ -1,4 +1,5 @@
 (()=>{'use strict';
+ const supervisor=()=>['admin','referent'].includes(Auth.current()?.role);
  const runnerParams=new URLSearchParams(location.search),runnerAdmin=!Auth.volunteer&&runnerParams.get('runnerAdmin')==='1';let runnerEntryPending=runnerAdmin;
  if(RunnerLink.embedded)document.body.classList.add('runner-embedded');
  let controlKind=null;
@@ -35,7 +36,7 @@
   mode='home';current=null;inspection=null;fromDossiers=false;consultation=false;returnToSummary=false;
   const ds=(await Storage.all('drafts')).filter(d=>activeLocal(d,access.edition||VEHICLES_CONFIG.edition));
   if(Auth.current()!==access)return;
-  const admin=access.role==='admin',svg=ReceptionUI.icon;
+  const admin=supervisor(),svg=ReceptionUI.icon;
   const sync='<section id="sync-status" class="card" role="status" aria-live="polite">Vérification des synchronisations…</section>';
   if(admin){
     app.innerHTML=`<section class="reception-hub va-page">
@@ -49,6 +50,10 @@
       <input id="work-search" type="search" aria-label="Rechercher un contrôle" placeholder="Plaque ou contrôleur" autocomplete="off">
       <p class="va-loading" role="status" id="work-status">Recherche des contrôles de l’équipe…</p>
       <div id="admin-work"></div>${sync}</section>`;
+    if(access.role==='referent'){
+      const who=document.createElement('p');who.className='va-ref';who.textContent='Référent · '+access.name;
+      app.querySelector('.va-start').before(who);
+    }
     workQueue(access,ds).catch(fail);
   }else{
     app.innerHTML=`<section class="reception-hub"><h1>Mes contrôles</h1>${sync}
@@ -79,19 +84,20 @@
      const take=r?.state==='draft'&&!Object.keys(r.signatures||{}).length&&d?.localState!=='final';
      const mine=d&&(!s||s.owner===Auth.actor()&&(!r||d.server?.lease===r.lease));
      const pending=d&&!!Sync.pending(d);
-     const checkOwner=take&&(!d||!d.localState&&d.server?.state==='draft');
+     const checkOwner=take&&(user.role==='admin'||r.owner===Auth.actor()||r.businessStatus==='Bloqué')&&(!d||!d.localState&&d.server?.state==='draft');
      const locked=s?.state==='locked'||d?.localState==='locked';
      const title=d?.localState==='final'?'En attente d’envoi':locked?'Signatures':s?.businessStatus||'Sur cet appareil';
      const resume=checkOwner?button(mine?'Reprendre':'Reprendre la main','referentTakeover:'+id):
        mine?button(d.localState==='final'?'Voir la saisie':'Reprendre','open:'+id):'';
-     const remove=r&&!pending?button('Supprimer ce dossier','removeRecord:'+id,'quiet'):deletable(d)&&mine?button('Supprimer ce brouillon','delete:'+id,'quiet'):'';
+     const release=user.role==='referent'&&take&&!pending&&r.businessStatus==='Bloqué'?button('Débloquer le véhicule','unlock:'+id,'secondary'):'';
+     const remove=user.role!=='admin'?'':r&&!pending?button('Supprimer ce dossier','removeRecord:'+id,'quiet'):deletable(d)&&mine?button('Supprimer ce brouillon','delete:'+id,'quiet'):'';
      const progress=d?Model.progress(d.data,d.kind,d.server||{}):null;
      return `<article class="card entry compact va-task">
        <div class="between"><h3>${esc(v.plate||'Véhicule à identifier')}</h3><span class="rec-status ${title==='Bloqué'?'blocked':''}">${esc(title)}</span></div>
        <p>${kindName(row.kind)} · ${esc(d?.controller||r?.updatedBy||'Équipe')}</p>
        ${d?`<small><strong data-sync-label>${Service.sandbox()?'Essai en mémoire':pending?'En attente de synchronisation':'Données confirmées'}</strong><span data-local-error="${id}">${esc(localIssue(d))}</span></small>
        <progress value="${progress}" max="100" aria-label="Progression du contrôle"></progress>`:`<small>${esc(date(r.lastActivityAt||r.updatedAt))}</small>`}
-       <div class="reception-pair">${resume}${s?button('Consulter','inspect:'+id,'secondary'):''}
+       <div class="reception-pair">${resume}${release}${s?button('Consulter','inspect:'+id,'secondary'):''}
        ${d&&!Service.sandbox()?`<button type="button" class="secondary" data-action="syncOne:${id}" ${pending?'':'hidden'}>Synchroniser</button>`:''}</div>
        ${remove||d&&!Service.sandbox()?`<details class="reception-settings"><summary>Autres actions</summary>${d&&!Service.sandbox()?button('Sauvegarde par e-mail','email:'+id,'quiet'):''}${remove}</details>`:''}
      </article>`;
@@ -260,7 +266,7 @@
   const copy={id,edition:s.edition,kind:s.kind,data:Model.clone(s.data),base:Model.clone(s.data),server:s,dirty:false,
    generation:0,controller:s.updatedBy,updatedAt:s.updatedAt,conflicts:[],removedPhotos:[],initialLoaded:!!s.initialId,initialId:s.initialId};
   if(consultation){
-   if(access.role!=='admin')throw Error('Accès administrateur requis');
+   if(!supervisor())throw Error('Accès référent requis');
    inspection={...copy,offline,hasPending:!!local&&(Sync.pending(local)||!!local.conflicts?.length)};
   }else{
    await Storage.update('drafts',id,existing=>existing||copy);
@@ -269,7 +275,7 @@
  }
  let archiveList=false,listSequence=0;
  const dossierBack=()=>button(archiveList?'‹ Archives':'‹ Dossiers',archiveList?'archives':'list','secondary');
- const returnButton=()=>fromDossiers&&Auth.current()?.role==='admin'?dossierBack():button(Auth.current()?.role==='admin'?'‹ Contrôles':'Accueil','home','quiet');
+ const returnButton=()=>fromDossiers&&supervisor()?dossierBack():button(supervisor()?'‹ Contrôles':'Accueil','home','quiet');
  async function cancelStart(){
   const form=document.querySelector('#create');
   if(!form)return;
@@ -281,7 +287,7 @@
   return home();
  }
  async function list(edition,archives=false){
-  if(Auth.current()?.role!=='admin')throw Error('Accès administrateur requis');
+  if(!supervisor()||archives&&Auth.current()?.role!=='admin')throw Error('Accès administrateur requis');
   await saveChain;
   const seq=++listSequence;
   mode='list';current=null;inspection=null;consultation=true;archiveList=archives;fromDossiers=true;returnToSummary=false;
@@ -292,7 +298,7 @@
   app.innerHTML=`<section class="reception-hub va-page">
    <div class="dossier-title"><h1>${archives?'Archives':'Dossiers véhicules'}</h1>
    <button class="quiet va-refresh" data-page="${archives?'archives':'list'}" aria-label="Actualiser">${ReceptionUI.icon('refresh')}</button></div>
-   <div class="va-docs" role="group" aria-label="Documents">
+   <div class="va-docs" ${access.role==='referent'?'hidden':''} role="group"  aria-label="Documents">
     <button data-page="list" aria-pressed="${!archives}">${ReceptionUI.icon('list')}Signés</button>
     <button data-page="archives" aria-pressed="${archives}">${ReceptionUI.icon('archives')}Archives</button>
    </div>
@@ -326,7 +332,7 @@
     const entries=visible.filter(r=>(!state.value||r.kind===state.value)&&clean([r.archiveReference,r.updatedBy,...Object.values(r.data.vehicle)].join(' ')).includes(clean(q.value)));
     content.querySelector('#dossier-count').textContent=entries.length+' dossier'+(entries.length<=1?'':'s')+(entries.length<visible.length?' sur '+visible.length:'');
     content.querySelector('#results').innerHTML=entries.map(r=>{
-      const v=r.data.vehicle,canManage=!offline&&!archives&&!linked.has(r.id);
+      const v=r.data.vehicle,canManage=access.role==='admin'&&!offline&&!archives&&!linked.has(r.id);
       const act=(text,action,kind='secondary')=>button(text,action+':'+esc(r.id),kind);
       const share=!archives&&!offline&&!Service.sandbox();
       const backup=!archives&&saved.has(r.id)&&!Service.sandbox();
@@ -347,7 +353,7 @@
 
 
 
- async function referentAction(action,id){if(Auth.current()?.role!=='admin')throw Error('Accès référent requis');if(action==='inspect'||action==='shareRecord'){consultation=true;await importRecord(id);step=5;await render();if(action==='shareRecord')await pdf();return;}const r=await Transport.call('read',{id});if(action==='referentTakeover'){
+ async function referentAction(action,id){if(!supervisor()||Auth.current().role==='referent'&&!['inspect','shareRecord','referentTakeover','unlock'].includes(action))throw Error('Accès référent requis');if(action==='inspect'||action==='shareRecord'){consultation=true;await importRecord(id);step=5;await render();if(action==='shareRecord')await pdf();return;}const r=await Transport.call('read',{id});if(action==='referentTakeover'){
   const oldLocal=await Storage.get('drafts',id);
   const own=oldLocal&&!oldLocal.deleted&&!oldLocal.suspended&&oldLocal.edition===Auth.current()?.edition&&
    oldLocal.server?.lease&&oldLocal.server.lease===r.lease&&r.owner===Auth.actor()&&r.state==='draft'&&
@@ -362,7 +368,7 @@
   const saved=await Transport.call('takeover',{id,revision:r.revision,op:crypto.randomUUID()});await Storage.put('drafts',{id,edition:saved.edition,kind:saved.kind,data:Model.clone(saved.data),base:Model.clone(saved.data),server:saved,dirty:false,generation:0,controller:saved.updatedBy,conflicts:[],removedPhotos:[]});current=id;consultation=false;returnToSummary=false;view='avant';step=1;await render();return;}
  if(action==='unlock'){if(!await confirmDialog('Débloquer '+r.data.vehicle.plate+' ? '+(r.initialId&&!Service.sandbox()?'La prise en charge et la restitution en cours seront archivées ensemble. ':'Le contrôle en cours sera archivé. ')+'Les informations seront conservées et la plaque sera de nouveau disponible.'))return;await Transport.call('archiveControl',{id,revision:r.revision,op:crypto.randomUUID()});}else{if(!await confirmDialog('Supprimer ce dossier ?'))return;const signed=r.state!=='draft'||Object.keys(r.signatures||{}).length>0;if(signed&&!await confirmDialog('Ce dossier est signé. Confirme une seconde fois sa suppression.'))return;await Transport.call('deleteControl',{id,revision:r.revision,op:crypto.randomUUID(),confirm:true,confirmSigned:signed});}const fleet=mode==='fleet';await Sync.run();if(fleet){await admin('fleet','');toast('Véhicule débloqué. La fiche est archivée.');}else if(mode==='home')await home();else await list();}
  async function render(){await saveChain;if(!Auth.current()?.name){login();return;}const d=await get();if(!Auth.current()?.name){login();return;}if(!d||d.deleted||d.suspended)return home();mode='control';controlKind=d.kind;const readNote=consultation?'<p class="readonly">'+(inspection?.offline?'Lecture seule · dernière version reçue sur cet appareil.':'Lecture seule · version du serveur.')+(inspection?.hasPending?' Des modifications locales restent sur cet appareil.':'')+'</p>':'';const ro=readonly(d)||d.edition!==(Auth.current()?.edition||VEHICLES_CONFIG.edition);if(d.server?.state==='final'||d.edition!==(Auth.current()?.edition||VEHICLES_CONFIG.edition))step=5;const v=d.data.vehicle;if(d.localState==='final'||d.server?.state==='final'){app.innerHTML=`<h1>${esc(v.plate)}</h1>${readNote}<p><span class="badge">Clôturé</span> · ${esc(v.brand+' '+v.model)} · ${Service.sandbox()?'Essai':d.dirty?'Synchronisation en attente':'Synchronisé'}</p><section id="panel" class="card"><div class="actions closed-actions">${!Service.sandbox()?button('Voir le PDF','pdf'):''}${button('Voir les avenants','amendments','secondary')}${navigator.onLine&&!Service.sandbox()&&Auth.current()?.role==='admin'&&d.kind==='pickup'&&!d.server?.archived?button('Créer un avenant','amendment','secondary'):''}${returnButton()}</div></section>`;const closed=document.createElement('section');const info=document.createElement('p');info.textContent=[kindName(d.kind),v.type,v.color,d.data.mileage!=null?d.data.mileage+' km':'',d.data.fuel?'Carburant · '+d.data.fuel:'',d.data.remarks].filter(Boolean).join(' · ');closed.append(info);closed.className='card';document.querySelector('#panel').append(closed);if(d.server?.state!=='final')closed.textContent='Contrôle terminé sur cet appareil. Synchronisation et PDF en attente de confirmation.';else{const videoBox=document.createElement('section');closed.append(videoBox);Videos.mount(videoBox,d.id,fail);}status(consultation?'Consultation en lecture seule':Sync.pending(d)?'Synchronisation en attente':'Données locales enregistrées');return;}app.innerHTML=`<div class="between"><div><span class="eyebrow">${kindName(d.kind)} · ${esc(d.edition)}</span><h1>${esc(v.plate)}</h1><p class="muted">${esc(v.brand+' '+v.model)} · ${esc(v.type)}</p></div>${returnButton()}</div>${readNote}${d.kind==='return'&&!d.server?.initialId&&!d.initialLoaded?'<div class="warning">Retour sans état des lieux initial disponible.</div>':''}${!consultation?`<p class="error" data-sync-current="${esc(d.id)}" ${d.error?'':'hidden'}><span>${esc(d.error)}</span> ${button('Réessayer','sync','secondary')}</p>`:''}${d.duplicates?`<section class="warning"><h2>Un contrôle est déjà ouvert</h2>${d.duplicates.map(x=>`<p><strong>${esc(x.plate)} — ${esc(x.controller)}</strong><br>Dernière activité : ${date(x.updatedAt)}</p><progress value="${x.progress}" max="100"></progress><p>${x.controller===Auth.current()?.name?'Tu as déjà un contrôle en cours. Reprends-le pour continuer.':'Avant de continuer, va voir '+esc(x.controller)+' pour savoir où il en est.'}</p>${button('Reprendre ce brouillon','takeover:'+x.id,'secondary')}`).join('')}<div class="actions">${button('Annuler','cancelDuplicate','secondary')}</div></section>`:''}${d.conflicts?.length?`<div class="warning">${d.conflicts.length} conflit(s) à résoudre. ${button('Comparer les valeurs','conflicts','secondary')}</div>`:''}${d.server?.state==='final'?'<p class="readonly">Dossier clôturé : consultation du récapitulatif, des photos et du PDF.</p>':''}<nav class="steps">${['Véhicule','Compteur','Extérieur','Intérieur','Récapitulatif'].map((s,i)=>(d.server?.state==='final'||d.edition!==(Auth.current()?.edition||VEHICLES_CONFIG.edition))&&i!==4?'':button((i+1)+'. '+s,'step:'+(i+1),step===i+1?'active':'')).join('')}</nav><section id="panel" class="card compact-form"></section>`;const panel=document.querySelector('#panel');
- if(step===1){panel.innerHTML=`<h2>Le véhicule</h2><p class="readonly">Immatriculation : <strong>${esc(v.plate)}</strong></p><div class="split">${field('vehicle.brand','Marque',v.brand)}${field('vehicle.model','Modèle',v.model)}${field('vehicle.color','Couleur',v.color)}${select('vehicle.type','Type de véhicule',Model.types,v.type)}</div><div data-photo-slot="generalPhoto"></div><div class="actions navigation-actions">${fromDossiers&&Auth.current()?.role==='admin'?dossierBack():button('Retour','home','quiet')}${button('Continuer','step:2')}</div>`;await photoSlot(panel.querySelector('[data-photo-slot]'),d,'generalPhoto',ro);}
+ if(step===1){panel.innerHTML=`<h2>Le véhicule</h2><p class="readonly">Immatriculation : <strong>${esc(v.plate)}</strong></p><div class="split">${field('vehicle.brand','Marque',v.brand)}${field('vehicle.model','Modèle',v.model)}${field('vehicle.color','Couleur',v.color)}${select('vehicle.type','Type de véhicule',Model.types,v.type)}</div><div data-photo-slot="generalPhoto"></div><div class="actions navigation-actions">${fromDossiers&&supervisor()?dossierBack():button('Retour','home','quiet')}${button('Continuer','step:2')}</div>`;await photoSlot(panel.querySelector('[data-photo-slot]'),d,'generalPhoto',ro);}
  if(step===2){panel.innerHTML=`<h2>Compteur et carburant</h2><div class="measurement-grid"><section>${field('mileage','Kilométrage',d.data.mileage??'','number')}<div data-photo-slot="meterPhoto"></div></section><section>${select('fuel','Niveau de carburant',['',...Model.fuels],d.data.fuel)}<div data-photo-slot="fuelPhoto"></div></section></div><div class="actions navigation-actions">${button('Retour','step:1','quiet')}${button('Continuer','step:3')}</div>`;for(const slot of panel.querySelectorAll('[data-photo-slot]'))await photoSlot(slot,d,slot.dataset.photoSlot,ro);}
  if(step===3||step===4){const views=step===4?['interieur']:Model.views.slice(0,4);if(!views.includes(view))view=views[0];const damages=Object.values(d.data.damages).filter(x=>x.view===view);panel.innerHTML=`<h2>${step===4?'État intérieur':'État extérieur · '+viewLabel(view)} <span class="required">*</span></h2><p class="muted">Touche le plan à l'endroit du dommage pour le déclarer, tu peux ensuite déplacer la croix si besoin.</p>${d.kind==='return'?'<p>Croix noire = ancien dommage. Croix rouge = nouveau dommage.</p>':''}<div id="map" class="map"></div><div class="actions zoom-actions">${button('−','zoom:-1','quiet')}${button('+','zoom:1','quiet')}${button('Recentrer','zoom:0','quiet')}</div><div>${damages.map(x=>damageCard(x)).join('')}</div><div class="actions navigation-actions">${button('Retour',step===4?'step:3':views.indexOf(view)>0?'view:'+views[views.indexOf(view)-1]:'step:2','quiet')}${button(returnToSummary?'Valider et revenir au récapitulatif':'Continuer','nextView')}</div>`;mapHandle=Maps.bind(document.querySelector('#map'),d.data,view,(id,p)=>damage(id,p).catch(fail),async(id,p)=>mutate(x=>{Object.assign(x.data.damages[id],p);x.data.views[view]=false}),ro);}
  // Seul le passage par la vue de contrôle peut la valider.
@@ -442,7 +448,7 @@
 
  else if(action==='cancelStart')await cancelStart();
  else if(action==='home')await home();
- else if(['editVehicle','removeVehicle','editCode','endSession','pauseAccess'].includes(action)){
+ else if(['editVehicle','removeVehicle','editCode','endSession','pauseAccess','renameController','removeController'].includes(action)){
     await VehicleAdmin.action(action,arg,{confirm:confirmDialog,refresh:admin,toast});
  }
  else if(action==='new')await (arg==='return'?(document.querySelector('#create')?cancelStart():returnSelection()):newControl(arg));
@@ -454,7 +460,7 @@
  else if(action==='backSummary'){returnToSummary=false;step=5;await render();}
  else if(action==='edition')await list(arg);
  else if(action==='syncOne'){await Sync.run(arg);await home();}
- else if(action==='delete'){const d=await Storage.get('drafts',arg);if(!d||!deletable(d))throw Error('Ce contrôle ne peut plus être supprimé');if(!await confirmDialog('Supprimer ce dossier en cours ?'))return;await Sync.run(arg);const latest=await Storage.get('drafts',arg);if(!latest||!deletable(latest))throw Error('Ce contrôle ne peut plus être supprimé');if(!navigator.onLine)throw Error('Reconnecte-toi pour confirmer la suppression définitive sur le serveur');await Transport.call('deleteDraft',{id:arg,edition:latest.edition,lease:latest.server?.lease,revision:latest.server?.revision});latest.deleted=true;latest.suspended=true;latest.dirty=false;await Storage.put('drafts',latest);await home();}
+ else if(action==='delete'){if(Auth.current()?.role==='referent')throw Error('Accès administrateur requis');const d=await Storage.get('drafts',arg);if(!d||!deletable(d))throw Error('Ce contrôle ne peut plus être supprimé');if(!await confirmDialog('Supprimer ce dossier en cours ?'))return;await Sync.run(arg);const latest=await Storage.get('drafts',arg);if(!latest||!deletable(latest))throw Error('Ce contrôle ne peut plus être supprimé');if(!navigator.onLine)throw Error('Reconnecte-toi pour confirmer la suppression définitive sur le serveur');await Transport.call('deleteDraft',{id:arg,edition:latest.edition,lease:latest.server?.lease,revision:latest.server?.revision});latest.deleted=true;latest.suspended=true;latest.dirty=false;await Storage.put('drafts',latest);await home();}
  else if(action==='email'){if(Service.sandbox())throw Error('Aucun export d’essai en bac à sable');const d=await Storage.get('drafts',arg);const data={format:'bg-vehicles-local-v1',drafts:[d],photos:(await Storage.all('photos')).filter(p=>Model.photos(d.data).includes(p.id))};const file=new File([JSON.stringify(data)],'beauregard-'+d.data.vehicle.plate+'.json',{type:'application/json'});if(navigator.canShare?.({files:[file]}))await navigator.share({files:[file],title:'Dossier '+d.data.vehicle.plate});else{const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);const dlg=document.createElement('dialog'),mailto='mailto:?subject='+encodeURIComponent('Dossier '+d.data.vehicle.plate)+'&body='+encodeURIComponent('Joins le fichier JSON téléchargé à ce message.');dlg.innerHTML=`<h2>Préparer l’e-mail</h2><p>Joins le fichier JSON téléchargé à ton message.</p><div class="actions"><a class="button" href="${esc(mailto)}" target="_blank" rel="noopener">Ouvrir l’e-mail</a><button type="button" class="secondary">Fermer</button></div>`;document.body.append(dlg);dlg.showModal();dlg.querySelector('button').onclick=()=>dlg.remove();dlg.oncancel=()=>dlg.remove();}}
  else if(action==='sync'){await Sync.run();current?await render():await home();}
  else if(action==='open'){consultation=false;current=arg;Sync.wake();const d=await get();if(d.suspended)throw Error(d.error||'Autorisation remplacée');await resume();}
@@ -492,7 +498,7 @@
   if(!user?.name||['login','identity'].includes(mode)||app.querySelector('.video-capture')){
     ReceptionUI.tabs(null);return;
   }
-  const admin=user.role==='admin';
+  const admin=supervisor();
   let active='home';
   if(admin){
     active=mode==='fleet'?'fleet':['access','qr'].includes(mode)?'access':
@@ -538,7 +544,8 @@
   if(operationBusy||formBusy||document.querySelector('dialog[open]'))return;
   const user=Auth.current();
   if(!user?.name){login();return;}
-  if(['controls','access','fleet','list','archives','qr'].includes(key)&&user.role!=='admin')return;
+  if(['access','fleet','archives','qr'].includes(key)&&user.role!=='admin')return;
+  if(['controls','list'].includes(key)&&!supervisor())return;
   if(key==='video')return chooseVideo();
   if((mode==='new'&&app.querySelector('#create')?.dataset.kind===key)||
      (mode==='returnSelection'&&key==='return'&&app.querySelector('#return-vehicle'))||
@@ -593,7 +600,7 @@
          await Service.verify();
          if(Service.current().production)await Storage.open();
          if(RunnerLink.trial)Sandbox.seed();
-         runnerEntryPending=false;status();await admin();
+         runnerEntryPending=false;status();await landing();
          RunnerLink.post('opened');Sync.wake();
        }catch(e){RunnerLink.post('failed');}
      }else if(event.data.type==='leave'&&!leaving){
