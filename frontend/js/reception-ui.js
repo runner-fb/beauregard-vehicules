@@ -21,6 +21,7 @@ const ReceptionUI=(()=>{
   const icon=id=>'<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="'+paths[id]+'"/></svg>';
   const items={
     admin:[['fleet','Parc'],['controls','Contrôles'],['list','Dossiers'],['access','Accès']],
+    referent:[['controls','Contrôles'],['list','Suivi']],
     controller:[['home','Accueil'],['pickup','Réception'],['return','Restitution'],['video','Vidéo']]
   };
   function tabs(role,active){
